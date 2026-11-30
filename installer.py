@@ -46,7 +46,7 @@ def create_shortcut(target_exe, shortcut_path, icon_path=None, description="Lumi
 class LuminaInstaller:
     def __init__(self, root):
         self.root = root
-        self.root.title("Lumina v2.0 - Kurulum Sihirbazı")
+        self.root.title("Lumina v3.2 - Kurulum Sihirbazı")
         self.root.geometry("480x420")
         self.root.resizable(False, False)
         self.root.configure(bg='#0e0e12')
@@ -94,7 +94,7 @@ class LuminaInstaller:
         lbl_t1 = tk.Label(t_frame, text="Lumina Kurulum Sihirbazı", font=("Segoe UI Variable Display", 13, "bold"), fg='#ffffff', bg='#16161e')
         lbl_t1.pack(anchor='w')
 
-        lbl_t2 = tk.Label(t_frame, text="Windows 11 Donanımsal Parlaklık & Gece Işığı", font=("Segoe UI", 9), fg='#818cf8', bg='#16161e')
+        lbl_t2 = tk.Label(t_frame, text="Windows 11 Donanımsal Parlaklık, Gece Işığı & Ses Booster", font=("Segoe UI", 9), fg='#818cf8', bg='#16161e')
         lbl_t2.pack(anchor='w')
 
         # 2. Gövde

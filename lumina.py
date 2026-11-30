@@ -13,8 +13,15 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageTk
 import pystray
 
+# Pycaw Audio Kontrolü
+try:
+    from pycaw.pycaw import AudioUtilities
+    HAS_AUDIO = True
+except Exception:
+    HAS_AUDIO = False
+
 APP_NAME = "Lumina"
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.2.0"
 APP_AUTHOR = "Kayra"
 GITHUB_REPO = "kayra/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -23,15 +30,17 @@ CONFIG_FILE = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~'
 # --- Çoklu Dil Sözlüğü (i18n) ---
 STRINGS = {
     "tr": {
-        "tab_display": " Ekran Kontrolü",
+        "tab_display": " Kontrol Merkezi",
         "tab_settings": " Gelişmiş Ayarlar",
-        "p_night": "Gece (%30)",
+        "p_cinema": "Sinema (%30)",
         "p_office": "Ofis (%60)",
-        "p_vivid": "Canlı (%100)",
+        "p_boost": "Film & Boost ⚡",
         "brightness": "Ekran Parlaklığı",
         "night_light": "Gece Işığı (Mavi Işık)",
-        "hotkey_hint": "Kısayol: {mod} + Yukarı/Aşağı Ok • {mod} + N",
-        "btn_reset": "Varsayılan (%100)",
+        "volume": "Sistem Sesi",
+        "boost_btn": "⚡ Ses Takviyesi (Boost)",
+        "hotkey_hint": "{mod} + Yukarı/Aşağı: Parlaklık | Sağ/Sol: Ses | B: Boost | M: Mute",
+        "btn_reset": "Varsayılan",
         "btn_quit": "Çıkış",
         "startup": "Windows ile Otomatik Başlat",
         "auto_night": "Otomatik Gece Modu (20:00 - 08:00)",
@@ -45,25 +54,28 @@ STRINGS = {
         "update_available": "Yeni Sürüm Mevcut!",
         "conn_error": "Bağlantı kurulamadı",
         "osd_brightness": "Ekran Parlaklığı",
+        "osd_volume": "Sistem Sesi",
+        "osd_mute": "Sessiz",
+        "osd_boost": "⚡ Ses Boost Aktif",
         "osd_night_on": "Gece Işığı Açık",
         "osd_night_off": "Gece Işığı Kapalı",
         "osd_reset": "Lumina Sıfırlandı",
         "osd_battery": "Pil Tasarruf Modu (%50)",
-        "osd_auto_night": "Otomatik Gece Modu",
-        "osd_auto_day": "Gündüz Modu",
         "tray_open": "Lumina Aç / Gizle",
-        "footer": "Lumina v{ver} Pro • Windows 11 Fluent UI"
+        "footer": "Lumina v{ver} Pro • Ekran & Ses Merkezi"
     },
     "en": {
-        "tab_display": " Display Control",
+        "tab_display": " Control Center",
         "tab_settings": " Advanced Settings",
-        "p_night": "Night (30%)",
+        "p_cinema": "Cinema (30%)",
         "p_office": "Office (60%)",
-        "p_vivid": "Vivid (100%)",
+        "p_boost": "Movie & Boost ⚡",
         "brightness": "Screen Brightness",
         "night_light": "Night Light (Blue Filter)",
-        "hotkey_hint": "Hotkey: {mod} + Up/Down • {mod} + N",
-        "btn_reset": "Reset (100%)",
+        "volume": "Master Volume",
+        "boost_btn": "⚡ Volume Booster",
+        "hotkey_hint": "{mod} + Up/Down: Brightness | Left/Right: Volume | B: Boost | M: Mute",
+        "btn_reset": "Reset All",
         "btn_quit": "Exit",
         "startup": "Launch on Windows Startup",
         "auto_night": "Auto Night Mode (20:00 - 08:00)",
@@ -77,14 +89,15 @@ STRINGS = {
         "update_available": "New Version Available!",
         "conn_error": "Connection failed",
         "osd_brightness": "Screen Brightness",
+        "osd_volume": "Master Volume",
+        "osd_mute": "Muted",
+        "osd_boost": "⚡ Volume Boost Active",
         "osd_night_on": "Night Light ON",
         "osd_night_off": "Night Light OFF",
         "osd_reset": "Lumina Reset",
         "osd_battery": "Battery Saver Mode (50%)",
-        "osd_auto_night": "Auto Night Mode",
-        "osd_auto_day": "Daylight Mode",
         "tray_open": "Open / Hide Lumina",
-        "footer": "Lumina v{ver} Pro • Windows 11 Fluent UI"
+        "footer": "Lumina v{ver} Pro • Display & Audio Center"
     }
 }
 
@@ -219,6 +232,64 @@ def set_startup(enabled):
         return False
 
 
+# --- Ses Kontrol Yardımcısı (Core Audio) ---
+class AudioController:
+    def __init__(self):
+        self.device = None
+        self.vol_endpoint = None
+        self.init_audio()
+
+    def init_audio(self):
+        if not HAS_AUDIO:
+            return
+        try:
+            self.device = AudioUtilities.GetSpeakers()
+            if self.device:
+                self.vol_endpoint = self.device.EndpointVolume
+        except Exception:
+            self.vol_endpoint = None
+
+    def get_volume(self):
+        try:
+            if not self.vol_endpoint:
+                self.init_audio()
+            if self.vol_endpoint:
+                return int(round(self.vol_endpoint.GetMasterVolumeLevelScalar() * 100))
+        except Exception:
+            pass
+        return 50
+
+    def set_volume(self, percent):
+        try:
+            if not self.vol_endpoint:
+                self.init_audio()
+            if self.vol_endpoint:
+                scalar = max(0.0, min(1.0, percent / 100.0))
+                self.vol_endpoint.SetMasterVolumeLevelScalar(scalar, None)
+                return True
+        except Exception:
+            pass
+        return False
+
+    def is_muted(self):
+        try:
+            if self.vol_endpoint:
+                return bool(self.vol_endpoint.GetMute())
+        except Exception:
+            pass
+        return False
+
+    def toggle_mute(self):
+        try:
+            if self.vol_endpoint:
+                muted = not self.is_muted()
+                self.vol_endpoint.SetMute(muted, None)
+                return muted
+        except Exception:
+            pass
+        return False
+
+
 # --- Vektörel İkon Çizici ---
 def draw_vector_icon(icon_type, size=20, color="#ffffff"):
     scale = 4
@@ -245,6 +316,25 @@ def draw_vector_icon(icon_type, size=20, color="#ffffff"):
         ]
         for x1, y1, x2, y2 in angles:
             draw.line((x1, y1, x2, y2), fill=color, width=width)
+
+    elif icon_type == "speaker":
+        # Hoparlör İkonu
+        draw.polygon([(cx - 10*scale, cy - 4*scale), (cx - 5*scale, cy - 4*scale),
+                      (cx + 2*scale, cy - 9*scale), (cx + 2*scale, cy + 9*scale),
+                      (cx - 5*scale, cy + 4*scale), (cx - 10*scale, cy + 4*scale)], fill=color)
+        # Ses Dalgaları
+        bbox1 = (cx - 5*scale, cy - 7*scale, cx + 9*scale, cy + 7*scale)
+        draw.arc(bbox1, start=-40, end=40, fill=color, width=int(2*scale))
+        bbox2 = (cx - 8*scale, cy - 12*scale, cx + 14*scale, cy + 12*scale)
+        draw.arc(bbox2, start=-40, end=40, fill=color, width=int(2*scale))
+
+    elif icon_type == "speaker_mute":
+        draw.polygon([(cx - 10*scale, cy - 4*scale), (cx - 5*scale, cy - 4*scale),
+                      (cx + 2*scale, cy - 9*scale), (cx + 2*scale, cy + 9*scale),
+                      (cx - 5*scale, cy + 4*scale), (cx - 10*scale, cy + 4*scale)], fill=color)
+        # Çarpı X
+        draw.line([(cx + 5*scale, cy - 4*scale), (cx + 12*scale, cy + 4*scale)], fill='#f87171', width=int(2.4*scale))
+        draw.line([(cx + 5*scale, cy + 4*scale), (cx + 12*scale, cy - 4*scale)], fill='#f87171', width=int(2.4*scale))
 
     elif icon_type == "moon":
         r = 12 * scale
@@ -330,6 +420,11 @@ class FluentButton(tk.Frame):
     def set_text(self, new_text):
         self.text_label.config(text=new_text)
 
+    def set_icon(self, new_img):
+        if self.icon_label and new_img:
+            self.icon_label.config(image=new_img)
+            self.icon_label.image = new_img
+
     def _on_enter(self, e):
         self.config(bg='#454558')
         self.inner.config(bg=self.hover_bg)
@@ -366,7 +461,7 @@ class Windows11OSD:
         self.window.configure(bg='#181822')
         self.window.withdraw()
 
-        self.width = 240
+        self.width = 250
         self.height = 56
         self.hide_timer = None
 
@@ -418,7 +513,7 @@ class Windows11OSD:
         self.hide_timer = self.window.after(1400, self.window.withdraw)
 
 
-# --- Ana Lumina v3.1 Uygulaması ---
+# --- Ana Lumina v3.2 Ekran & Ses Merkezi ---
 class LuminaApp:
     def __init__(self, root):
         self.root = root
@@ -427,9 +522,13 @@ class LuminaApp:
         self.warm_tint = 0
         self.active_tab = "display"
 
+        # Ses Kontrolcüsü
+        self.audio = AudioController()
+        self.current_volume = self.audio.get_volume()
+
         # Ayar Değişkenleri
-        self.lang = "tr"  # "tr" veya "en"
-        self.hotkey_mod = "ctrl_alt"  # "ctrl_alt", "ctrl_shift", "alt_shift"
+        self.lang = "tr"
+        self.hotkey_mod = "ctrl_alt"
         self.schedule_enabled = False
         self.battery_saver_enabled = True
         self.hotkeys_enabled = True
@@ -454,8 +553,8 @@ class LuminaApp:
             except Exception:
                 pass
 
-        self.width = 350
-        self.height = 475
+        self.width = 360
+        self.height = 550
 
         self.load_config()
         self.load_icons()
@@ -473,7 +572,6 @@ class LuminaApp:
         self.root.after(500, trim_memory)
 
     def t(self, key):
-        """Aktif dildeki çeviri metnini döndürür."""
         return STRINGS.get(self.lang, STRINGS["tr"]).get(key, key)
 
     def get_mod_display_name(self):
@@ -520,6 +618,8 @@ class LuminaApp:
         self.icon_settings_tab = ImageTk.PhotoImage(draw_vector_icon("gear", size=15, color="#00a4ef"))
         self.icon_sun = ImageTk.PhotoImage(draw_vector_icon("sun", size=16, color="#fbbf24"))
         self.icon_moon = ImageTk.PhotoImage(draw_vector_icon("moon", size=15, color="#fb923c"))
+        self.icon_speaker = ImageTk.PhotoImage(draw_vector_icon("speaker", size=15, color="#38bdf8"))
+        self.icon_speaker_mute = ImageTk.PhotoImage(draw_vector_icon("speaker_mute", size=15, color="#f87171"))
         self.icon_reset = ImageTk.PhotoImage(draw_vector_icon("reset", size=14, color="#a5b4fc"))
         self.icon_power = ImageTk.PhotoImage(draw_vector_icon("power", size=14, color="#f87171"))
 
@@ -549,8 +649,8 @@ class LuminaApp:
 
         title_lbl = tk.Label(
             header,
-            text=f"{APP_NAME} ✦",
-            font=("Segoe UI Variable Display", 12, "bold"),
+            text=f"{APP_NAME} Control Center",
+            font=("Segoe UI Variable Display", 11, "bold"),
             fg=self.c_text_p,
             bg=self.c_surface
         )
@@ -561,8 +661,8 @@ class LuminaApp:
 
         self.badge_lbl = tk.Label(
             badge_container,
-            text=f"%{self.current_brightness}",
-            font=("Segoe UI Variable Text", 10, "bold"),
+            text=f"☀️ %{self.current_brightness}  🔊 %{self.current_volume}",
+            font=("Segoe UI Variable Text", 9, "bold"),
             fg='#38bdf8',
             bg='#1e293b'
         )
@@ -573,35 +673,17 @@ class LuminaApp:
         tab_bar.pack(fill='x', padx=16, pady=(0, 10))
 
         self.tab_btn_display = tk.Button(
-            tab_bar,
-            text=self.t("tab_display"),
-            image=self.icon_display_tab,
-            compound='left',
-            font=("Segoe UI Variable Text", 9, "bold"),
-            fg='#ffffff',
-            bg='#222230',
-            activebackground='#2a2a3c',
-            activeforeground='#ffffff',
-            bd=0,
-            cursor="hand2",
-            pady=5,
+            tab_bar, text=self.t("tab_display"), image=self.icon_display_tab, compound='left',
+            font=("Segoe UI Variable Text", 9, "bold"), fg='#ffffff', bg='#222230',
+            activebackground='#2a2a3c', activeforeground='#ffffff', bd=0, cursor="hand2", pady=5,
             command=lambda: self.switch_tab("display")
         )
         self.tab_btn_display.pack(side='left', fill='x', expand=True, padx=(0, 2))
 
         self.tab_btn_settings = tk.Button(
-            tab_bar,
-            text=self.t("tab_settings"),
-            image=self.icon_settings_tab,
-            compound='left',
-            font=("Segoe UI Variable Text", 9),
-            fg='#8e8e9f',
-            bg='#13131a',
-            activebackground='#222230',
-            activeforeground='#ffffff',
-            bd=0,
-            cursor="hand2",
-            pady=5,
+            tab_bar, text=self.t("tab_settings"), image=self.icon_settings_tab, compound='left',
+            font=("Segoe UI Variable Text", 9), fg='#8e8e9f', bg='#13131a',
+            activebackground='#222230', activeforeground='#ffffff', bd=0, cursor="hand2", pady=5,
             command=lambda: self.switch_tab("settings")
         )
         self.tab_btn_settings.pack(side='right', fill='x', expand=True, padx=(2, 0))
@@ -631,37 +713,69 @@ class LuminaApp:
         presets_box = tk.Frame(self.frame_display, bg=self.c_surface)
         presets_box.pack(fill='x', pady=(0, 8))
 
-        self.p30 = FluentButton(presets_box, text=self.t("p_night"), command=lambda: self.set_preset(30, 25), font_size=8)
-        self.p30.pack(side='left', fill='x', expand=True, padx=(0, 3))
+        self.p_cinema = FluentButton(presets_box, text=self.t("p_cinema"), command=lambda: self.set_preset(30, 25, 75), font_size=8)
+        self.p_cinema.pack(side='left', fill='x', expand=True, padx=(0, 2))
 
-        self.p60 = FluentButton(presets_box, text=self.t("p_office"), command=lambda: self.set_preset(60, 10), font_size=8)
-        self.p60.pack(side='left', fill='x', expand=True, padx=(2, 2))
+        self.p_office = FluentButton(presets_box, text=self.t("p_office"), command=lambda: self.set_preset(60, 10, 50), font_size=8)
+        self.p_office.pack(side='left', fill='x', expand=True, padx=(2, 2))
 
-        self.p100 = FluentButton(presets_box, text=self.t("p_vivid"), command=lambda: self.set_preset(100, 0), font_size=8, bold=True)
-        self.p100.pack(side='right', fill='x', expand=True, padx=(3, 0))
+        self.p_boost = FluentButton(presets_box, text=self.t("p_boost"), command=self.apply_boost_mode, font_size=8, bold=True, fg='#38bdf8')
+        self.p_boost.pack(side='right', fill='x', expand=True, padx=(2, 0))
 
-        # Parlaklık Slider Kartı
-        b_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=8)
-        b_box.pack(fill='x', pady=4)
+        # 1. PARLAKLIK KARTI
+        b_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=7)
+        b_box.pack(fill='x', pady=3)
 
         b_head = tk.Frame(b_box, bg=self.c_card)
         b_head.pack(fill='x')
 
+        b_icon = tk.Label(b_head, image=self.icon_sun, bg=self.c_card)
+        b_icon.pack(side='left', padx=(0, 6))
+
         self.b_title_lbl = tk.Label(b_head, text=self.t("brightness"), font=("Segoe UI Variable Text", 9, "bold"), fg=self.c_text_p, bg=self.c_card)
         self.b_title_lbl.pack(side='left')
+
+        self.b_val_lbl = tk.Label(b_head, text=f"%{self.current_brightness}", font=("Segoe UI Variable Text", 8, "bold"), fg='#38bdf8', bg=self.c_card)
+        self.b_val_lbl.pack(side='right')
 
         self.slider = tk.Scale(
             b_box, from_=20, to=100, orient='horizontal', showvalue=False,
             bg=self.c_card, fg=self.c_text_p, activebackground='#0078d4',
             troughcolor='#262634', highlightthickness=0, bd=0, sliderrelief='flat',
-            sliderlength=20, width=13, cursor="hand2", command=self.on_slider_change
+            sliderlength=18, width=12, cursor="hand2", command=self.on_slider_change
         )
         self.slider.set(self.current_brightness)
-        self.slider.pack(fill='x', pady=(4, 0))
+        self.slider.pack(fill='x', pady=(3, 0))
 
-        # Gece Işığı Kartı
-        tint_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=8)
-        tint_box.pack(fill='x', pady=6)
+        # 2. SİSTEM SESİ KARTI
+        vol_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=7)
+        vol_box.pack(fill='x', pady=3)
+
+        v_head = tk.Frame(vol_box, bg=self.c_card)
+        v_head.pack(fill='x')
+
+        self.v_icon_btn = tk.Label(v_head, image=self.icon_speaker, bg=self.c_card, cursor="hand2")
+        self.v_icon_btn.pack(side='left', padx=(0, 6))
+        self.v_icon_btn.bind("<Button-1>", lambda e: self.toggle_mute())
+
+        self.v_title_lbl = tk.Label(v_head, text=self.t("volume"), font=("Segoe UI Variable Text", 9, "bold"), fg=self.c_text_p, bg=self.c_card)
+        self.v_title_lbl.pack(side='left')
+
+        self.v_val_lbl = tk.Label(v_head, text=f"%{self.current_volume}", font=("Segoe UI Variable Text", 8, "bold"), fg='#38bdf8', bg=self.c_card)
+        self.v_val_lbl.pack(side='right')
+
+        self.vol_slider = tk.Scale(
+            vol_box, from_=0, to=100, orient='horizontal', showvalue=False,
+            bg=self.c_card, fg=self.c_text_p, activebackground='#0078d4',
+            troughcolor='#262634', highlightthickness=0, bd=0, sliderrelief='flat',
+            sliderlength=18, width=12, cursor="hand2", command=self.on_volume_change
+        )
+        self.vol_slider.set(self.current_volume)
+        self.vol_slider.pack(fill='x', pady=(3, 0))
+
+        # 3. GECE IŞIĞI KARTI
+        tint_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=7)
+        tint_box.pack(fill='x', pady=3)
 
         t_head = tk.Frame(tint_box, bg=self.c_card)
         t_head.pack(fill='x')
@@ -682,15 +796,17 @@ class LuminaApp:
             sliderlength=18, width=12, cursor="hand2", command=self.on_tint_change
         )
         self.tint_slider.set(self.warm_tint)
-        self.tint_slider.pack(fill='x', pady=(4, 0))
+        self.tint_slider.pack(fill='x', pady=(3, 0))
 
-        # Kısayol Bilgisi
+        # Kısayol İpuçları
         self.tip_lbl = tk.Label(
             self.frame_display,
             text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()),
             font=("Segoe UI", 7),
             fg='#666678',
-            bg=self.c_surface
+            bg=self.c_surface,
+            wraplength=310,
+            justify='center'
         )
         self.tip_lbl.pack(pady=(4, 6))
 
@@ -699,10 +815,10 @@ class LuminaApp:
         actions.pack(fill='x')
 
         self.btn_rst = FluentButton(actions, text=self.t("btn_reset"), icon_img=self.icon_reset, command=self.reset_all, fg='#c7d2fe')
-        self.btn_rst.pack(side='left', fill='x', expand=True, padx=(0, 4))
+        self.btn_rst.pack(side='left', fill='x', expand=True, padx=(0, 3))
 
         self.btn_q = FluentButton(actions, text=self.t("btn_quit"), icon_img=self.icon_power, command=self.quit_app, fg='#fca5a5', hover_bg='#3b1d24')
-        self.btn_q.pack(side='right', fill='x', expand=True, padx=(4, 0))
+        self.btn_q.pack(side='right', fill='x', expand=True, padx=(3, 0))
 
     def build_settings_tab(self):
         self.frame_settings = tk.Frame(self.content_frame, bg=self.c_surface)
@@ -738,11 +854,10 @@ class LuminaApp:
         )
         self.chk_bat.pack(anchor='w')
 
-        # 2. Dil ve Kısayol Tercihleri Kutusu
+        # 2. Dil ve Kısayol Tercihleri
         box_prefs = tk.Frame(self.frame_settings, bg=self.c_card, padx=12, pady=8)
         box_prefs.pack(fill='x', pady=4)
 
-        # Dil Seçimi
         lang_row = tk.Frame(box_prefs, bg=self.c_card)
         lang_row.pack(fill='x', pady=(0, 6))
 
@@ -763,7 +878,6 @@ class LuminaApp:
         )
         self.btn_lang_en.pack(side='right')
 
-        # Kısayol Tuşu Seçimi
         mod_row = tk.Frame(box_prefs, bg=self.c_card)
         mod_row.pack(fill='x')
 
@@ -833,13 +947,13 @@ class LuminaApp:
         self.tip_lbl.config(text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()))
 
     def refresh_ui_texts(self):
-        """Arayüz dillerini yeniden başlatmaya gerek kalmadan canlı günceller."""
         self.tab_btn_display.config(text=self.t("tab_display"))
         self.tab_btn_settings.config(text=self.t("tab_settings"))
-        self.p30.set_text(self.t("p_night"))
-        self.p60.set_text(self.t("p_office"))
-        self.p100.set_text(self.t("p_vivid"))
+        self.p_cinema.set_text(self.t("p_cinema"))
+        self.p_office.set_text(self.t("p_office"))
+        self.p_boost.set_text(self.t("p_boost"))
         self.b_title_lbl.config(text=self.t("brightness"))
+        self.v_title_lbl.config(text=self.t("volume"))
         self.t_title_lbl.config(text=self.t("night_light"))
         self.tip_lbl.config(text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()))
         self.btn_rst.set_text(self.t("btn_reset"))
@@ -884,9 +998,17 @@ class LuminaApp:
     def on_slider_change(self, val):
         val = int(val)
         self.current_brightness = val
-        self.badge_lbl.config(text=f"%{val}")
+        self.b_val_lbl.config(text=f"%{val}")
+        self.update_header_badge()
         apply_gamma(self.current_brightness, self.warm_tint)
         self.save_config()
+
+    def on_volume_change(self, val):
+        val = int(val)
+        self.current_volume = val
+        self.v_val_lbl.config(text=f"%{val}")
+        self.update_header_badge()
+        self.audio.set_volume(val)
 
     def on_tint_change(self, val):
         val = int(val)
@@ -895,18 +1017,40 @@ class LuminaApp:
         apply_gamma(self.current_brightness, self.warm_tint)
         self.save_config()
 
-    def set_preset(self, brightness, tint):
+    def update_header_badge(self):
+        self.badge_lbl.config(text=f"☀️ %{self.current_brightness}  🔊 %{self.current_volume}")
+
+    def toggle_mute(self):
+        is_muted = self.audio.toggle_mute()
+        if is_muted:
+            self.v_icon_btn.config(image=self.icon_speaker_mute)
+            self.osd.show(self.t("osd_mute"), 0, "🔇", "#f87171")
+        else:
+            self.v_icon_btn.config(image=self.icon_speaker)
+            self.osd.show(self.t("osd_volume"), self.current_volume, "🔊", "#0078d4")
+
+    def apply_boost_mode(self):
+        """Kısık filmler ve videolar için ses ve parlaklığı maksimum kazanca çeker."""
+        self.set_preset(100, 0, 100)
+        self.osd.show(self.t("osd_boost"), 100, "⚡", "#38bdf8")
+
+    def set_preset(self, brightness, tint, volume=None):
         self.slider.set(brightness)
         self.tint_slider.set(tint)
         self.current_brightness = brightness
         self.warm_tint = tint
-        self.badge_lbl.config(text=f"%{brightness}")
+        self.b_val_lbl.config(text=f"%{brightness}")
         self.tint_val_lbl.config(text=f"%{tint}")
         apply_gamma(brightness, tint)
+
+        if volume is not None:
+            self.vol_slider.set(volume)
+            self.on_volume_change(volume)
+
         self.save_config()
 
     def reset_all(self):
-        self.set_preset(100, 0)
+        self.set_preset(100, 0, 50)
         self.osd.show(self.t("osd_reset"), 100, "☀️", "#0078d4")
 
     def toggle_startup(self):
@@ -946,7 +1090,11 @@ class LuminaApp:
         VK_SHIFT = 0x10  # Shift
         VK_UP = 0x26
         VK_DOWN = 0x28
+        VK_LEFT = 0x25
+        VK_RIGHT = 0x27
         VK_N = 0x4E
+        VK_B = 0x42      # B (Boost)
+        VK_M = 0x4D      # M (Mute)
 
         while True:
             time.sleep(0.06)
@@ -966,6 +1114,7 @@ class LuminaApp:
                 mod_match = alt_pressed and shift_pressed
 
             if mod_match:
+                # 1. Parlaklık Artır / Azalt (Yukarı / Aşağı)
                 if (user32.GetAsyncKeyState(VK_UP) & 0x8000) != 0:
                     new_val = min(100, self.current_brightness + 5)
                     self.root.after(0, lambda v=new_val: self.apply_hotkey_brightness(v))
@@ -974,6 +1123,28 @@ class LuminaApp:
                     new_val = max(20, self.current_brightness - 5)
                     self.root.after(0, lambda v=new_val: self.apply_hotkey_brightness(v))
                     time.sleep(0.20)
+
+                # 2. Ses Artır / Azalt (Sağ / Sol)
+                elif (user32.GetAsyncKeyState(VK_RIGHT) & 0x8000) != 0:
+                    new_vol = min(100, self.current_volume + 5)
+                    self.root.after(0, lambda v=new_vol: self.apply_hotkey_volume(v))
+                    time.sleep(0.18)
+                elif (user32.GetAsyncKeyState(VK_LEFT) & 0x8000) != 0:
+                    new_vol = max(0, self.current_volume - 5)
+                    self.root.after(0, lambda v=new_vol: self.apply_hotkey_volume(v))
+                    time.sleep(0.18)
+
+                # 3. Ses Boost (B Tuşu)
+                elif (user32.GetAsyncKeyState(VK_B) & 0x8000) != 0:
+                    self.root.after(0, self.apply_boost_mode)
+                    time.sleep(0.35)
+
+                # 4. Sesi Kapat / Aç (M Tuşu)
+                elif (user32.GetAsyncKeyState(VK_M) & 0x8000) != 0:
+                    self.root.after(0, self.toggle_mute)
+                    time.sleep(0.35)
+
+                # 5. Gece Işığı (N Tuşu)
                 elif (user32.GetAsyncKeyState(VK_N) & 0x8000) != 0:
                     new_tint = 30 if self.warm_tint == 0 else 0
                     self.root.after(0, lambda t=new_tint: self.apply_hotkey_tint(t))
@@ -983,6 +1154,11 @@ class LuminaApp:
         self.slider.set(new_val)
         self.on_slider_change(new_val)
         self.osd.show(self.t("osd_brightness"), new_val, "☀️", "#0078d4")
+
+    def apply_hotkey_volume(self, new_vol):
+        self.vol_slider.set(new_vol)
+        self.on_volume_change(new_vol)
+        self.osd.show(self.t("osd_volume"), new_vol, "🔊", "#00a4ef")
 
     def apply_hotkey_tint(self, new_tint):
         self.tint_slider.set(new_tint)
@@ -1042,7 +1218,8 @@ class LuminaApp:
     def setup_tray(self):
         menu = pystray.Menu(
             pystray.MenuItem(self.t("tray_open"), lambda: self.root.after(0, self.toggle_popup), default=True),
-            pystray.MenuItem(self.t("p_night"), lambda: self.root.after(0, lambda: self.set_preset(30, 25))),
+            pystray.MenuItem("Film & Boost ⚡", lambda: self.root.after(0, self.apply_boost_mode)),
+            pystray.MenuItem("Sinema / Gece 🌙", lambda: self.root.after(0, lambda: self.set_preset(30, 25, 75))),
             pystray.MenuItem(self.t("btn_reset"), lambda: self.root.after(0, self.reset_all)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(self.t("btn_quit"), lambda: self.root.after(0, self.quit_app))
@@ -1050,7 +1227,7 @@ class LuminaApp:
         self.tray_icon = pystray.Icon(
             APP_NAME,
             self.tray_image,
-            f"{APP_NAME} - Parlaklık & Gece Işığı",
+            f"{APP_NAME} - Ekran & Ses Merkezi",
             menu=menu
         )
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
