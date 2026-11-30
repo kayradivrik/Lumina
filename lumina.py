@@ -7,7 +7,7 @@ import threading
 import gc
 import winreg
 import urllib.request
-from ctypes import wintypes
+from ctypes import wintypes, c_float
 import tkinter as tk
 import tkinter.font as tkfont
 from PIL import Image, ImageDraw, ImageTk
@@ -21,7 +21,7 @@ except Exception:
     HAS_AUDIO = False
 
 APP_NAME = "Lumina"
-APP_VERSION = "3.2.0"
+APP_VERSION = "3.3.0"
 APP_AUTHOR = "Kayra"
 GITHUB_REPO = "kayra/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -35,15 +35,17 @@ STRINGS = {
         "p_cinema": "Sinema",
         "p_office": "Ofis",
         "p_boost": "Film & Boost ⚡",
+        "p_dark_mode": "Dev-C++ Koyu Mod 🌗",
         "brightness": "Ekran Parlaklığı",
         "night_light": "Gece Işığı",
         "volume": "Sistem Sesi",
-        "hotkey_hint": "{mod} + Oklar: Parlaklık/Ses • B: Boost • M: Sessiz",
+        "hotkey_hint": "{mod} + Oklar: Parlaklık/Ses • D: Koyu Mod • B: Boost • M: Sessiz",
         "btn_reset": "Varsayılan",
         "btn_quit": "Çıkış",
         "startup": "Windows Başlangıcında Çalıştır",
         "auto_night": "Akıllı Gece Modu (20:00 - 08:00)",
         "battery_saver": "Pil Koruma Modu (Pilde %50)",
+        "dark_titlebars": "Eski Pencerelerin Başlık Çubuğunu Koyu Yap",
         "lang_title": "Arayüz Dili:",
         "hotkey_mod_title": "Kısayol Tuşları:",
         "version_status": "Sürüm",
@@ -56,6 +58,8 @@ STRINGS = {
         "osd_volume": "Sistem Sesi",
         "osd_mute": "Sessiz Mod",
         "osd_boost": "Film & Ses Boost Aktif",
+        "osd_dark_on": "Dev-C++ Koyu Mod: Açık",
+        "osd_dark_off": "Koyu Mod: Kapalı",
         "osd_night_on": "Gece Işığı Açık",
         "osd_night_off": "Gece Işığı Kapalı",
         "osd_reset": "Varsayılan Ayarlara Sıfırlandı",
@@ -69,15 +73,17 @@ STRINGS = {
         "p_cinema": "Cinema",
         "p_office": "Office",
         "p_boost": "Movie & Boost ⚡",
+        "p_dark_mode": "Dev-C++ Dark Mode 🌗",
         "brightness": "Screen Brightness",
         "night_light": "Night Light",
         "volume": "Master Volume",
-        "hotkey_hint": "{mod} + Arrows: Brightness/Vol • B: Boost • M: Mute",
+        "hotkey_hint": "{mod} + Arrows: Brightness/Vol • D: Dark Mode • B: Boost • M: Mute",
         "btn_reset": "Default",
         "btn_quit": "Exit",
         "startup": "Launch on Windows Startup",
         "auto_night": "Smart Night Schedule (20:00 - 08:00)",
         "battery_saver": "Battery Saver Auto-Dim (50%)",
+        "dark_titlebars": "Force Dark Mode on Legacy Titlebars",
         "lang_title": "Language:",
         "hotkey_mod_title": "Hotkey Keys:",
         "version_status": "Version",
@@ -90,6 +96,8 @@ STRINGS = {
         "osd_volume": "Master Volume",
         "osd_mute": "Muted",
         "osd_boost": "Movie & Audio Boost Active",
+        "osd_dark_on": "Dev-C++ Dark Mode: ON",
+        "osd_dark_off": "Dark Mode: OFF",
         "osd_night_on": "Night Light ON",
         "osd_night_off": "Night Light OFF",
         "osd_reset": "Restored to Defaults",
@@ -129,6 +137,9 @@ class SYSTEM_POWER_STATUS(ctypes.Structure):
         ('BatteryLifeTime', wintypes.DWORD),
         ('BatteryFullLifeTime', wintypes.DWORD)
     ]
+
+class MAGCOLOREFFECT(ctypes.Structure):
+    _fields_ = [('transform', (c_float * 5) * 5)]
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -247,6 +258,91 @@ def apply_fluent_window_style(tk_window):
         pass
 
 
+# --- Eski Uygulamalar İçin Donanımsal Koyu Mod Yöneticisi (Dev-C++, Notepad, vb.) ---
+class LegacyDarkModeController:
+    """
+    Dev-C++, eski Notepad ve Win32 GDI uygulamaları için donanımsal renk dönüşüm matrisi
+    ve DWM koyu başlık çubuğu motoru.
+    """
+    def __init__(self):
+        self.mag = None
+        self.is_active = False
+        self.init_mag()
+
+    def init_mag(self):
+        try:
+            self.mag = ctypes.windll.magnification
+            if hasattr(self.mag, 'MagInitialize'):
+                self.mag.MagInitialize()
+        except Exception:
+            self.mag = None
+
+    def apply_dark_titlebars(self):
+        """Dev-C++ ve açık tüm Win32 pencerelerinin başlık çubuğunu siyah Windows 11 koyu temasına çevirir"""
+        try:
+            def enum_cb(hwnd, lParam):
+                if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+                    c_dark = ctypes.c_int(1)
+                    dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(c_dark), 4)
+                return True
+            WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+            user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+        except Exception:
+            pass
+
+    def set_dark_mode(self, active):
+        if not self.mag:
+            self.init_mag()
+        if not self.mag or not hasattr(self.mag, 'MagSetFullscreenColorEffect'):
+            return False
+
+        try:
+            if active:
+                # Akıllı IDE Koyu Mod Matrisi:
+                # Kör edici beyaz editör zeminini (#ffffff) modern koyu antrasite (#18181c) çevirir.
+                # Siyah kod metinlerini yumuşak, net okunur açık renge (#e2e8f0) çevirir.
+                # Sıcak tonlama ile sıfır göz yorgunluğu sağlar.
+                dark_matrix = MAGCOLOREFFECT()
+                dark_matrix.transform[0][0] = -0.78
+                dark_matrix.transform[1][1] = -0.78
+                dark_matrix.transform[2][2] = -0.72
+                dark_matrix.transform[3][3] = 1.0
+
+                dark_matrix.transform[4][0] = 0.88
+                dark_matrix.transform[4][1] = 0.88
+                dark_matrix.transform[4][2] = 0.80
+                dark_matrix.transform[4][4] = 1.0
+
+                self.mag.MagSetFullscreenColorEffect(ctypes.byref(dark_matrix))
+                self.apply_dark_titlebars()
+                self.is_active = True
+                return True
+            else:
+                # Standart 1:1 Doğal Kimlik Matrisi
+                id_matrix = MAGCOLOREFFECT()
+                for i in range(5):
+                    id_matrix.transform[i][i] = 1.0
+                self.mag.MagSetFullscreenColorEffect(ctypes.byref(id_matrix))
+                self.is_active = False
+                return True
+        except Exception:
+            return False
+
+    def toggle(self):
+        new_state = not self.is_active
+        self.set_dark_mode(new_state)
+        return new_state
+
+    def cleanup(self):
+        try:
+            if self.is_active:
+                self.set_dark_mode(False)
+            if self.mag and hasattr(self.mag, 'MagUninitialize'):
+                self.mag.MagUninitialize()
+        except Exception:
+            pass
+
+
 # --- Audio Controller (Core Audio API) ---
 class AudioController:
     def __init__(self):
@@ -314,12 +410,6 @@ class AudioController:
 
 # --- Windows 11 Birebir Ses / Parlaklık Barı (Custom Canvas Slider) ---
 class Windows11Bar(tk.Canvas):
-    """
-    Windows 11 Hızlı Ayarlarındaki ses ve parlaklık barının birebir aynısı:
-    - Canlı Cyan (#00e5ff) sol dolgu
-    - Açık Gri (#757575) sağ boş ray
-    - Dış Halka (#33333b) + İç Cyan Çekirdek (#00e5ff) tutamaç
-    """
     def __init__(self, parent, min_val=0, max_val=100, initial=50,
                  accent_color='#00e5ff', bg_color='#25252e',
                  command=None, height=26, **kwargs):
@@ -366,20 +456,18 @@ class Windows11Bar(tk.Canvas):
         ratio = max(0.0, min(1.0, ratio))
         thumb_x = pad_x + int(ratio * track_w)
 
-        # 1. Açık gri boş ray (Windows 11 sağ taraf)
+        # 1. Açık gri boş ray
         self.create_line(pad_x, cy, pad_x + track_w, cy, fill=self.track_gray, width=track_h, capstyle='round')
 
-        # 2. Canlı Cyan dolu ray (Windows 11 sol taraf)
+        # 2. Canlı Cyan dolu ray
         if thumb_x > pad_x:
             self.create_line(pad_x, cy, thumb_x, cy, fill=self.accent_color, width=track_h, capstyle='round')
 
         # 3. Windows 11 Dairesel Tutamaç:
-        # Dış koyu halka (halo)
         halo_r = 10 if (self.is_hovered or self.is_dragging) else 9
         self.create_oval(thumb_x - halo_r, cy - halo_r, thumb_x + halo_r, cy + halo_r,
                           fill='#2e2e36', outline='#40404c' if (self.is_hovered or self.is_dragging) else '')
 
-        # İç Cyan çekirdek nokta
         core_r = 6
         self.create_oval(thumb_x - core_r, cy - core_r, thumb_x + core_r, cy + core_r,
                           fill=self.accent_color, outline='')
@@ -576,7 +664,7 @@ class Windows11OSD:
         self.hide_timer = self.window.after(1400, self.window.withdraw)
 
 
-# --- Lumina v3.2 Ana Uygulama ---
+# --- Lumina v3.3 Ana Uygulama ---
 class LuminaApp:
     def __init__(self, root):
         self.root = root
@@ -585,15 +673,17 @@ class LuminaApp:
         self.warm_tint = 0
         self.active_tab = "display"
 
-        # Audio
+        # Audio & Legacy Dark Mode Controllers
         self.audio = AudioController()
         self.current_volume = self.audio.get_volume()
+        self.dark_controller = LegacyDarkModeController()
 
         # Config state
         self.lang = "tr"
         self.hotkey_mod = "ctrl_alt"
         self.schedule_enabled = False
         self.battery_saver_enabled = True
+        self.dark_titlebars_enabled = True
         self.hotkeys_enabled = True
         self.last_battery_state = 1
         self.boost_active = False
@@ -619,9 +709,9 @@ class LuminaApp:
             except Exception:
                 pass
 
-        # Tam içerik ölçüsü (Sıfır ölü boşluk)
+        # Kompakt Windows 11 Flyout Boyutu
         self.width = 340
-        self.height = 315
+        self.height = 345
 
         self.load_config()
         self.load_icons()
@@ -638,6 +728,9 @@ class LuminaApp:
         threading.Thread(target=self.hotkey_listener_thread, daemon=True).start()
         self.root.after(3000, self.background_checks)
         self.root.after(500, trim_memory)
+
+        if self.dark_titlebars_enabled:
+            self.root.after(1000, self.dark_controller.apply_dark_titlebars)
 
     def t(self, key):
         return STRINGS.get(self.lang, STRINGS["tr"]).get(key, key)
@@ -661,6 +754,7 @@ class LuminaApp:
                     self.hotkey_mod = cfg.get('hotkey_modifier', 'ctrl_alt')
                     self.schedule_enabled = cfg.get('schedule_enabled', False)
                     self.battery_saver_enabled = cfg.get('battery_saver_enabled', True)
+                    self.dark_titlebars_enabled = cfg.get('dark_titlebars_enabled', True)
                     self.hotkeys_enabled = cfg.get('hotkeys_enabled', True)
         except Exception:
             pass
@@ -674,6 +768,7 @@ class LuminaApp:
                 'hotkey_modifier': self.hotkey_mod,
                 'schedule_enabled': self.schedule_enabled,
                 'battery_saver_enabled': self.battery_saver_enabled,
+                'dark_titlebars_enabled': self.dark_titlebars_enabled,
                 'hotkeys_enabled': self.hotkeys_enabled
             }
             with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
@@ -699,9 +794,9 @@ class LuminaApp:
         self.main_container = tk.Frame(self.outer_border, bg=self.c_bg, padx=12, pady=10)
         self.main_container.pack(fill='both', expand=True)
 
-        # 1. Başlık ve Sekme Değiştirici
+        # 1. Başlık ve Sekmeler
         header = tk.Frame(self.main_container, bg=self.c_bg)
-        header.pack(fill='x', pady=(0, 8))
+        header.pack(fill='x', pady=(0, 6))
 
         h_left = tk.Frame(header, bg=self.c_bg)
         h_left.pack(side='left')
@@ -717,7 +812,6 @@ class LuminaApp:
         )
         title_lbl.pack(side='left')
 
-        # Sekme Butonları (Hap Stilinde)
         tab_box = tk.Frame(header, bg='#141419', padx=2, pady=2, highlightthickness=1, highlightbackground='#2c2c36')
         tab_box.pack(side='right')
 
@@ -747,7 +841,7 @@ class LuminaApp:
 
         # 3. Alt Eylem Çubuğu (Varsayılan & Çıkış)
         bottom_bar = tk.Frame(self.main_container, bg=self.c_bg)
-        bottom_bar.pack(side='bottom', fill='x', pady=(6, 0))
+        bottom_bar.pack(side='bottom', fill='x', pady=(4, 0))
 
         self.footer_lbl = tk.Label(
             bottom_bar, text=f"Lumina v{APP_VERSION}",
@@ -775,27 +869,36 @@ class LuminaApp:
     def build_display_tab(self):
         self.frame_display = tk.Frame(self.content_frame, bg=self.c_bg)
 
-        # Hızlı Ön Ayarlar (Sinema, Ofis, Film & Boost)
-        presets_row = tk.Frame(self.frame_display, bg=self.c_bg)
-        presets_row.pack(fill='x', pady=(0, 6))
+        # 2 Satırlı Hızlı Eylem Paneli (Sinema, Ofis, Boost, Dev-C++ Koyu Mod)
+        p_row1 = tk.Frame(self.frame_display, bg=self.c_bg)
+        p_row1.pack(fill='x', pady=(0, 2))
 
         self.p_cinema = FluentPill(
-            presets_row, text=self.t("p_cinema"), icon_str="🌙",
+            p_row1, text=self.t("p_cinema"), icon_str="🌙",
             command=lambda: self.set_preset(30, 25, 75, "cinema"), font_size=8
         )
         self.p_cinema.pack(side='left', fill='x', expand=True, padx=(0, 2))
 
         self.p_office = FluentPill(
-            presets_row, text=self.t("p_office"), icon_str="💼",
+            p_row1, text=self.t("p_office"), icon_str="💼",
             command=lambda: self.set_preset(60, 10, 50, "office"), font_size=8
         )
-        self.p_office.pack(side='left', fill='x', expand=True, padx=(2, 2))
+        self.p_office.pack(side='left', fill='x', expand=True, padx=(2, 0))
+
+        p_row2 = tk.Frame(self.frame_display, bg=self.c_bg)
+        p_row2.pack(fill='x', pady=(0, 5))
 
         self.p_boost = FluentPill(
-            presets_row, text=self.t("p_boost"), icon_str="⚡",
+            p_row2, text=self.t("p_boost"), icon_str="⚡",
             command=self.apply_boost_mode, font_size=8, is_active=False
         )
-        self.p_boost.pack(side='right', fill='x', expand=True, padx=(2, 0))
+        self.p_boost.pack(side='left', fill='x', expand=True, padx=(0, 2))
+
+        self.p_dark = FluentPill(
+            p_row2, text=self.t("p_dark_mode"), icon_str="🌗",
+            command=self.toggle_dark_mode, font_size=8, is_active=False
+        )
+        self.p_dark.pack(side='left', fill='x', expand=True, padx=(2, 0))
 
         # --- 1. EKRAN PARLAKLIĞI BARI ---
         row_b = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
@@ -862,7 +965,7 @@ class LuminaApp:
         self.frame_settings = tk.Frame(self.content_frame, bg=self.c_bg)
 
         # 1. Otomasyon Grubu
-        box_auto = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=6, highlightthickness=1, highlightbackground=self.c_row_border)
+        box_auto = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=5, highlightthickness=1, highlightbackground=self.c_row_border)
         box_auto.pack(fill='x', pady=(0, 4))
 
         self.start_var = tk.BooleanVar(value=is_startup_enabled())
@@ -890,10 +993,19 @@ class LuminaApp:
             activebackground=self.c_row, activeforeground=self.c_text_p, selectcolor='#333344',
             cursor="hand2", command=self.toggle_battery
         )
-        self.chk_bat.pack(anchor='w')
+        self.chk_bat.pack(anchor='w', pady=(0, 1))
+
+        self.dark_win_var = tk.BooleanVar(value=self.dark_titlebars_enabled)
+        self.chk_dark_win = tk.Checkbutton(
+            box_auto, text=self.t("dark_titlebars"), variable=self.dark_win_var,
+            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_row,
+            activebackground=self.c_row, activeforeground=self.c_text_p, selectcolor='#333344',
+            cursor="hand2", command=self.toggle_dark_titlebars
+        )
+        self.chk_dark_win.pack(anchor='w')
 
         # 2. Tercihler (Dil & Kısayollar)
-        box_pref = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=6, highlightthickness=1, highlightbackground=self.c_row_border)
+        box_pref = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=5, highlightthickness=1, highlightbackground=self.c_row_border)
         box_pref.pack(fill='x', pady=2)
 
         lang_row = tk.Frame(box_pref, bg=self.c_row)
@@ -998,6 +1110,7 @@ class LuminaApp:
         self.p_cinema.set_text(self.t("p_cinema"))
         self.p_office.set_text(self.t("p_office"))
         self.p_boost.set_text(self.t("p_boost"))
+        self.p_dark.set_text(self.t("p_dark_mode"))
         self.tip_lbl.config(text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()))
         self.btn_rst.set_text(self.t("btn_reset"))
         self.btn_q.set_text(self.t("btn_quit"))
@@ -1005,6 +1118,7 @@ class LuminaApp:
         self.chk_st.config(text=self.t("startup"))
         self.chk_sc.config(text=self.t("auto_night"))
         self.chk_bat.config(text=self.t("battery_saver"))
+        self.chk_dark_win.config(text=self.t("dark_titlebars"))
         self.lbl_lang_t.config(text=self.t("lang_title"))
         self.lbl_mod_t.config(text=self.t("hotkey_mod_title"))
         self.lbl_u_title.config(text=self.t("version_status"))
@@ -1058,6 +1172,21 @@ class LuminaApp:
             self.slider_v.set(vol)
             self.osd.show(self.t("osd_volume"), vol, icon="🔊", bar_color="#00e5ff")
 
+    def toggle_dark_mode(self):
+        """Dev-C++ ve eski uygulamalar için donanımsal akıllı koyu modu açar / kapatır"""
+        is_dark = self.dark_controller.toggle()
+        self.p_dark.set_active(is_dark)
+        if is_dark:
+            self.osd.show(self.t("osd_dark_on"), 100, icon="🌗", bar_color="#00e5ff")
+        else:
+            self.osd.show(self.t("osd_dark_off"), 0, icon="☀️", bar_color="#10b981")
+
+    def toggle_dark_titlebars(self):
+        self.dark_titlebars_enabled = self.dark_win_var.get()
+        self.save_config()
+        if self.dark_titlebars_enabled:
+            self.dark_controller.apply_dark_titlebars()
+
     def set_preset(self, b_val, tint_val, vol_val=None, preset_name=None):
         self.slider_b.set(b_val)
         self.on_slider_change(b_val)
@@ -1081,10 +1210,15 @@ class LuminaApp:
             self.p_boost.set_active(False)
 
     def reset_all(self):
-        """Kullanıcının isteği: Varsayılan ayarlara (%100 saf doğal donanım ekranı) anında döndürür."""
+        """Varsayılan ayarlara (%100 saf doğal donanım ekranı) anında döndürür."""
         self.boost_active = False
         self.current_brightness = 100
         self.warm_tint = 0
+
+        # Donanımsal koyu modu kapat
+        if self.dark_controller.is_active:
+            self.dark_controller.set_dark_mode(False)
+            self.p_dark.set_active(False)
 
         # Donanımı 1:1 fabrika lineer rampasına kilitler
         restore_to_factory_defaults()
@@ -1152,6 +1286,7 @@ class LuminaApp:
         VK_N = 0x4E
         VK_B = 0x42      # B (Boost)
         VK_M = 0x4D      # M (Mute)
+        VK_D = 0x44      # D (Dev-C++ Koyu Mod)
 
         while True:
             time.sleep(0.06)
@@ -1189,6 +1324,9 @@ class LuminaApp:
                     new_v = max(0, cur_v - 5)
                     self.root.after(0, lambda v=new_v: self.apply_hotkey_volume(v))
                     time.sleep(0.14)
+                elif (user32.GetAsyncKeyState(VK_D) & 0x8000) != 0:
+                    self.root.after(0, self.toggle_dark_mode)
+                    time.sleep(0.3)
                 elif (user32.GetAsyncKeyState(VK_B) & 0x8000) != 0:
                     self.root.after(0, self.apply_boost_mode)
                     time.sleep(0.3)
@@ -1281,6 +1419,7 @@ class LuminaApp:
 
         menu = pystray.Menu(
             pystray.MenuItem(self.t("tray_open"), lambda: self.root.after(0, self.toggle_popup), default=True),
+            pystray.MenuItem("Dev-C++ Koyu Mod 🌗", lambda: self.root.after(0, self.toggle_dark_mode)),
             pystray.MenuItem("Film & Boost ⚡", lambda: self.root.after(0, self.apply_boost_mode)),
             pystray.MenuItem("Sinema / Gece 🌙", lambda: self.root.after(0, lambda: self.set_preset(30, 25, 75, "cinema"))),
             pystray.MenuItem(self.t("btn_reset"), lambda: self.root.after(0, self.reset_all)),
@@ -1296,6 +1435,7 @@ class LuminaApp:
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
 
     def quit_app(self):
+        self.dark_controller.cleanup()
         restore_to_factory_defaults()
         if hasattr(self, 'tray_icon'):
             self.tray_icon.stop()
@@ -1310,6 +1450,7 @@ def main():
     try:
         root.mainloop()
     finally:
+        app.dark_controller.cleanup()
         restore_to_factory_defaults()
 
 if __name__ == '__main__':

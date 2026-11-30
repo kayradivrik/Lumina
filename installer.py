@@ -46,7 +46,7 @@ def create_shortcut(target_exe, shortcut_path, icon_path=None, description="Lumi
 class LuminaInstaller:
     def __init__(self, root):
         self.root = root
-        self.root.title("Lumina v3.2 - Kurulum Sihirbazı")
+        self.root.title("Lumina v3.3 - Kurulum Sihirbazı")
         self.root.geometry("480x420")
         self.root.resizable(False, False)
         self.root.configure(bg='#0e0e12')

@@ -1,49 +1,41 @@
-# Lumina ✦ Windows 11 Fluent Display & Audio Control Center
+# Lumina ✦ Windows 11 Fluent Display, Audio & Legacy Dark Mode Center
 
 ![Lumina Logo](logo.png)
 
-**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı (overlay) hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir ekran parlaklığı, gece ışığı & sistem ses/booster kontrol merkezidir.**
+**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir ekran parlaklığı, sistem sesi, ses takviyesi (booster) ve eski uygulamalar için akıllı koyu mod merkezidir.**
 
 ---
 
-## 🚀 Öne Çıkan Özellikler (v3.2 Production Edition)
+## 🚀 Öne Çıkan Özellikler (v3.3.0 Release)
 
-### 1. ☀️ Donanımsal Ekran Parlaklığı (Zero-Lag)
+### 1. 🌗 Dev-C++ & Eski Uygulamalar İçin Donanımsal Akıllı Koyu Mod
+- **Kör Edici Beyaz Ekranlara Son:** Dev-C++, eski Notepad, Delphi/WinForms araçları ve PDF okuyucular gibi koyu modu olmayan eski yazılımlar için GPU hızlandırmalı donanımsal renk dönüşüm matrisi (`magnification.dll`).
+- Beyaz editör tuvalini göz yormayan modern **koyu antrasit** renge, siyah kodları ise net okunur **açık renge** dönüştürür.
+- **DWM Koyu Başlık Çubuğu:** Dev-C++ dahil tüm açık pencerelerin başlık çubuğunu Windows 11 karanlık temasına çevirir (`DWMWA_USE_IMMERSIVE_DARK_MODE`).
+- **Tek Tuşla Geçiş:** İster arayüzdeki **`Dev-C++ Koyu Mod 🌗`** butonundan, ister **`Ctrl + Alt + D`** kısayoluyla anında açıp kapatabilirsiniz.
+
+### 2. ☀️ Donanımsal Ekran Parlaklığı (Zero-Lag)
 - Win32 `gdi32.dll` (`SetDeviceGammaRamp`) ile donanımsal gamma eğrisini ayarlar.
 - Ekran kartı gecikmesi, FPS düşüşü veya oyun içi karartma katmanı olmadan %20 - %100 arası saf donanımsal parlaklık.
 
-### 2. 🔊 Sistem Ses Kontrolü & Ses Booster (Film & Boost Modu)
-- Windows Core Audio API (`pycaw` / `IAudioEndpointVolume`) ile %0 - %100 sistem ana ses seviyesi kontrolü.
-- **Tek Tıkla Sessize Alma (Mute/Unmute):** Hoparlör simgesine tıklayarak veya kısayolla anında sessiz mod.
-- **⚡ Film & Boost Modu:** Ses düzeyi çok düşük eski filmler, YouTube videoları veya konferanslar için tek tıkla veya kısayolla hem sesi %100'e çeken hem de netliği maksimize eden takviye modu.
+### 3. 🔊 Windows 11 Birebir Ses Barı & Ses Booster (Film & Boost)
+- **Windows 11 Hızlı Ayarlar Tasarımı:** Orijinal Windows 11 ses çubuğunun birebir aynısı (Canlı Cyan dolgu, gri açık ray, halo tutamaç).
+- **Core Audio API Entegrasyonu:** %0 ile %100 arasında pürüzsüz sistem ana ses seviyesi kontrolü.
+- **⚡ Film & Boost Modu:** Düşük sesli eski filmler, YouTube videoları veya konferanslar için tek tıkla veya kısayolla hem sesi hem de parlaklığı %100'e kilitler.
+- **Tek Tıkla Sessiz:** Hoparlör simgesine tıklayarak anında sessiz moda geçiş (`Mute/Unmute`).
 
-### 3. ⌨️ Global Klavye Kısayolları & Windows 11 Fluent OSD
-Pencereyi açmadan, herhangi bir oyunda, filmde veya masaüstündeyken:
-- **`Ctrl + Alt + Yukarı Ok`** ➔ Ekran parlaklığını %5 artırır.
-- **`Ctrl + Alt + Aşağı Ok`** ➔ Ekran parlaklığını %5 kısar.
-- **`Ctrl + Alt + Sağ Ok`** ➔ Sistem sesini %5 artırır.
-- **`Ctrl + Alt + Sol Ok`** ➔ Sistem sesini %5 kısar.
-- **`Ctrl + Alt + B`** ➔ Ses Booster / Film modunu açar veya kapatır.
-- **`Ctrl + Alt + M`** ➔ Sesi anında kapatır / açar (Mute).
-- **`Ctrl + Alt + N`** ➔ Gece Işığını (Mavi Işık Filtresi) açar / kapatır.
-- **Windows 11 Fluent OSD:** Her kısayol basıldığında ekranın alt ortasında yarı saydam modern bir gösterge belirip 1.5 saniye sonra pürüzsüzce kaybolur.
+### 4. ⟲ Tek Tıkla Fabrika Ayarlarına Döndürme
+- **`Varsayılan`** butonuna basıldığında donanım gamma tablosu doğrudan **1:1 lineer fabrika kalibrasyonuna (`i * 257`)** kilitlenir; parlaklık %100, gece ışığı %0 yapılır ve koyu mod sıfırlanır.
 
-### 4. 🌙 Gece Işığı (Mavi Işık Filtresi)
-- Donanım gamma tablosunda mavi kanalını akıllıca filtreleyerek gözü yormayan sıcak amber renk tonu sunar.
-
-### 5. ⏰ Akıllı Gece/Gündüz Zamanlayıcısı (Smart Schedule)
-- **20:00 - 08:00 Arası:** Otomatik olarak gece moduna geçer (%40 Parlaklık, %25 Gece Işığı).
-- **08:00 Sonrası:** Otomatik olarak %100 doğal gün ışığına döner.
-
-### 6. 🔋 Akıllı Pil Tasarrufu (Dizüstü Bilgisayarlar)
-- Win32 Güç API'si ile şarj aletinin çıkarıldığını algılar; batarya moduna geçildiğinde parlaklığı otomatik %50'ye çekerek pil ömrünü uzatır.
-
-### 7. 🌍 Çoklu Dil & Kişiselleştirilebilir Kısayollar
-- Türkçe / İngilizce anında dil geçişi.
-- `Ctrl+Alt`, `Ctrl+Shift` veya `Alt+Shift` değiştirici tuş kombinasyonları seçimi.
-
-### 8. ⚡ C++ Seviyesinde Bellek Tüketimi (`EmptyWorkingSet`)
-- Windows `kernel32.dll` + `psapi.dll` ile çalışma kümesi kırpılır. Sistem tepsisinde arka plandayken yalnızca **~2 - 4 MB RAM** ve **%0 CPU** tüketir.
+### 5. ⌨️ Global Klavye Kısayolları & Windows 11 Fluent OSD
+- **`Ctrl + Alt + Yukarı Ok`** ➔ Parlaklığı artırır.
+- **`Ctrl + Alt + Aşağı Ok`** ➔ Parlaklığı kısar.
+- **`Ctrl + Alt + Sağ Ok`** ➔ Sesi artırır.
+- **`Ctrl + Alt + Sol Ok`** ➔ Sesi kısar.
+- **`Ctrl + Alt + D`** ➔ **Dev-C++ Akıllı Koyu Modunu** açar/kapatır.
+- **`Ctrl + Alt + B`** ➔ **Film & Ses Boost Modunu** açar/kapatır.
+- **`Ctrl + Alt + M`** ➔ Sesi anında kapatır / açar (`Mute`).
+- **`Ctrl + Alt + N`** ➔ Gece Işığını açar / kapatır.
 
 ---
 
