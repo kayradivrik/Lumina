@@ -36,17 +36,17 @@ STRINGS = {
         "p_office": "Ofis",
         "p_boost": "Film & Boost ⚡",
         "brightness": "Ekran Parlaklığı",
-        "night_light": "Gece Işığı (Sıcak Ton)",
+        "night_light": "Gece Işığı",
         "volume": "Sistem Sesi",
         "hotkey_hint": "{mod} + Oklar: Parlaklık/Ses • B: Boost • M: Sessiz",
-        "btn_reset": "Sıfırla",
+        "btn_reset": "Varsayılan",
         "btn_quit": "Çıkış",
         "startup": "Windows Başlangıcında Çalıştır",
-        "auto_night": "Akıllı Gece Zamanlayıcısı (20:00 - 08:00)",
-        "battery_saver": "Pil Tasarruf Modu (Pilde %50)",
+        "auto_night": "Akıllı Gece Modu (20:00 - 08:00)",
+        "battery_saver": "Pil Koruma Modu (Pilde %50)",
         "lang_title": "Arayüz Dili:",
-        "hotkey_mod_title": "Kısayol Tuş Kombinasyonu:",
-        "version_status": "Sürüm Durumu",
+        "hotkey_mod_title": "Kısayol Tuşları:",
+        "version_status": "Sürüm",
         "check_updates": "Güncellemeleri Denetle",
         "checking": "Denetleniyor...",
         "latest": "En son sürümdesiniz ✓",
@@ -58,7 +58,7 @@ STRINGS = {
         "osd_boost": "Film & Ses Boost Aktif",
         "osd_night_on": "Gece Işığı Açık",
         "osd_night_off": "Gece Işığı Kapalı",
-        "osd_reset": "Lumina Sıfırlandı",
+        "osd_reset": "Varsayılan Ayarlara Sıfırlandı",
         "osd_battery": "Pil Tasarruf Modu (%50)",
         "tray_open": "Lumina Aç / Gizle",
         "footer": "Lumina v{ver} • Windows 11 Fluent Center"
@@ -70,17 +70,17 @@ STRINGS = {
         "p_office": "Office",
         "p_boost": "Movie & Boost ⚡",
         "brightness": "Screen Brightness",
-        "night_light": "Night Light (Warm Tint)",
+        "night_light": "Night Light",
         "volume": "Master Volume",
         "hotkey_hint": "{mod} + Arrows: Brightness/Vol • B: Boost • M: Mute",
-        "btn_reset": "Reset",
+        "btn_reset": "Default",
         "btn_quit": "Exit",
         "startup": "Launch on Windows Startup",
         "auto_night": "Smart Night Schedule (20:00 - 08:00)",
         "battery_saver": "Battery Saver Auto-Dim (50%)",
         "lang_title": "Language:",
-        "hotkey_mod_title": "Hotkey Modifier:",
-        "version_status": "Version Status",
+        "hotkey_mod_title": "Hotkey Keys:",
+        "version_status": "Version",
         "check_updates": "Check for Updates",
         "checking": "Checking...",
         "latest": "Up to date ✓",
@@ -92,7 +92,7 @@ STRINGS = {
         "osd_boost": "Movie & Audio Boost Active",
         "osd_night_on": "Night Light ON",
         "osd_night_off": "Night Light OFF",
-        "osd_reset": "Lumina Reset",
+        "osd_reset": "Restored to Defaults",
         "osd_battery": "Battery Saver Mode (50%)",
         "tray_open": "Open / Hide Lumina",
         "footer": "Lumina v{ver} • Windows 11 Fluent Center"
@@ -137,16 +137,21 @@ psapi = ctypes.windll.psapi
 dwmapi = ctypes.windll.dwmapi
 
 _reusable_ramp = RAMP()
-original_ramp = RAMP()
-has_original_ramp = False
 
-hdc_init = user32.GetDC(0)
-if hdc_init:
-    try:
-        if gdi32.GetDeviceGammaRamp(hdc_init, ctypes.byref(original_ramp)):
-            has_original_ramp = True
-    finally:
-        user32.ReleaseDC(0, hdc_init)
+def restore_to_factory_defaults():
+    """Standart 1:1 lineer fabrika gamma rampasını doğrudan uygular (saf %100 doğal ekran)."""
+    for i in range(256):
+        val = min(65535, i * 257)
+        _reusable_ramp.Red[i] = val
+        _reusable_ramp.Green[i] = val
+        _reusable_ramp.Blue[i] = val
+
+    hdc = user32.GetDC(0)
+    if hdc:
+        try:
+            gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(_reusable_ramp))
+        finally:
+            user32.ReleaseDC(0, hdc)
 
 def trim_memory():
     try:
@@ -157,6 +162,10 @@ def trim_memory():
         pass
 
 def apply_gamma(brightness_percent, warm_tint_percent=0):
+    if brightness_percent >= 100 and warm_tint_percent <= 0:
+        restore_to_factory_defaults()
+        return
+
     b_factor = max(0.20, min(1.0, brightness_percent / 100.0))
     warm_factor = max(0.0, min(0.50, warm_tint_percent / 100.0))
 
@@ -177,17 +186,6 @@ def apply_gamma(brightness_percent, warm_tint_percent=0):
     if hdc:
         try:
             gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(_reusable_ramp))
-        finally:
-            user32.ReleaseDC(0, hdc)
-
-def restore_brightness():
-    hdc = user32.GetDC(0)
-    if hdc:
-        try:
-            if has_original_ramp:
-                gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(original_ramp))
-            else:
-                apply_gamma(100, 0)
         finally:
             user32.ReleaseDC(0, hdc)
 
@@ -231,7 +229,7 @@ def set_startup(enabled):
         return False
 
 def apply_fluent_window_style(tk_window):
-    """Windows 11 Hardware DWM Rounded Corners & Dark Window Border"""
+    """Windows 11 Donanımsal DWM Köşe Yuvarlama & Karanlık Tema Kenarlığı"""
     try:
         tk_window.update_idletasks()
         hwnd = user32.GetAncestor(tk_window.winfo_id(), 3)  # GA_ROOT
@@ -242,8 +240,8 @@ def apply_fluent_window_style(tk_window):
             # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 -> True (1)
             c_dark = ctypes.c_int(1)
             dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(c_dark), 4)
-            # DWMWA_BORDER_COLOR = 34 -> Subtle Dark Gray Border
-            c_border = ctypes.c_int(0x353530)
+            # DWMWA_BORDER_COLOR = 34 -> #303038
+            c_border = ctypes.c_int(0x383030)
             dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(c_border), 4)
     except Exception:
         pass
@@ -314,24 +312,30 @@ class AudioController:
         return False
 
 
-# --- Windows 11 Fluent Slider (Canvas Based, Zero Glitch) ---
-class FluentSlider(tk.Canvas):
-    def __init__(self, parent, min_val=0, max_val=100, initial=100,
-                 accent_color='#60cdff', track_bg='#33333f', bg_color='#24242c',
-                 command=None, height=22, **kwargs):
+# --- Windows 11 Birebir Ses / Parlaklık Barı (Custom Canvas Slider) ---
+class Windows11Bar(tk.Canvas):
+    """
+    Windows 11 Hızlı Ayarlarındaki ses ve parlaklık barının birebir aynısı:
+    - Canlı Cyan (#00e5ff) sol dolgu
+    - Açık Gri (#757575) sağ boş ray
+    - Dış Halka (#33333b) + İç Cyan Çekirdek (#00e5ff) tutamaç
+    """
+    def __init__(self, parent, min_val=0, max_val=100, initial=50,
+                 accent_color='#00e5ff', bg_color='#25252e',
+                 command=None, height=26, **kwargs):
         super().__init__(parent, height=height, bg=bg_color, bd=0,
                          highlightthickness=0, cursor="hand2", **kwargs)
         self.min_val = min_val
         self.max_val = max_val
         self.val = initial
         self.accent_color = accent_color
-        self.track_bg = track_bg
+        self.track_gray = '#757575'
         self.bg_color = bg_color
         self.command = command
         self.is_dragging = False
         self.is_hovered = False
 
-        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Configure>", lambda e: self.draw())
         self.bind("<Button-1>", self._on_press)
         self.bind("<B1-Motion>", self._on_drag)
         self.bind("<ButtonRelease-1>", self._on_release)
@@ -341,19 +345,19 @@ class FluentSlider(tk.Canvas):
 
     def set(self, val):
         self.val = max(self.min_val, min(self.max_val, int(val)))
-        self._draw()
+        self.draw()
 
     def get(self):
         return self.val
 
-    def _draw(self):
+    def draw(self):
         self.delete("all")
         w = self.winfo_width()
         h = self.winfo_height()
         if w < 24:
             return
 
-        pad_x = 8
+        pad_x = 10
         cy = h // 2
         track_h = 4
         track_w = w - (2 * pad_x)
@@ -362,20 +366,26 @@ class FluentSlider(tk.Canvas):
         ratio = max(0.0, min(1.0, ratio))
         thumb_x = pad_x + int(ratio * track_w)
 
-        # 1. Unfilled Track (dark capsule)
-        self.create_line(pad_x, cy, pad_x + track_w, cy, fill=self.track_bg, width=track_h, capstyle='round')
+        # 1. Açık gri boş ray (Windows 11 sağ taraf)
+        self.create_line(pad_x, cy, pad_x + track_w, cy, fill=self.track_gray, width=track_h, capstyle='round')
 
-        # 2. Filled Accent Track
+        # 2. Canlı Cyan dolu ray (Windows 11 sol taraf)
         if thumb_x > pad_x:
             self.create_line(pad_x, cy, thumb_x, cy, fill=self.accent_color, width=track_h, capstyle='round')
 
-        # 3. Knob / Thumb
-        r = 7 if (self.is_hovered or self.is_dragging) else 6
-        outline_c = self.accent_color if (self.is_hovered or self.is_dragging) else '#94a3b8'
-        self.create_oval(thumb_x - r, cy - r, thumb_x + r, cy + r, fill='#ffffff', outline=outline_c, width=2)
+        # 3. Windows 11 Dairesel Tutamaç:
+        # Dış koyu halka (halo)
+        halo_r = 10 if (self.is_hovered or self.is_dragging) else 9
+        self.create_oval(thumb_x - halo_r, cy - halo_r, thumb_x + halo_r, cy + halo_r,
+                          fill='#2e2e36', outline='#40404c' if (self.is_hovered or self.is_dragging) else '')
+
+        # İç Cyan çekirdek nokta
+        core_r = 6
+        self.create_oval(thumb_x - core_r, cy - core_r, thumb_x + core_r, cy + core_r,
+                          fill=self.accent_color, outline='')
 
     def _update_from_x(self, x):
-        pad_x = 8
+        pad_x = 10
         track_w = self.winfo_width() - (2 * pad_x)
         if track_w <= 0:
             return
@@ -384,7 +394,7 @@ class FluentSlider(tk.Canvas):
         new_val = int(self.min_val + ratio * (self.max_val - self.min_val))
         if new_val != self.val:
             self.val = new_val
-            self._draw()
+            self.draw()
             if self.command:
                 self.command(self.val)
 
@@ -398,32 +408,32 @@ class FluentSlider(tk.Canvas):
 
     def _on_release(self, event):
         self.is_dragging = False
-        self._draw()
+        self.draw()
 
     def _on_enter(self, event):
         self.is_hovered = True
-        self._draw()
+        self.draw()
 
     def _on_leave(self, event):
         self.is_hovered = False
-        self._draw()
+        self.draw()
 
     def _on_wheel(self, event):
         delta = 2 if event.delta > 0 else -2
         new_val = max(self.min_val, min(self.max_val, self.val + delta))
         if new_val != self.val:
             self.val = new_val
-            self._draw()
+            self.draw()
             if self.command:
                 self.command(self.val)
 
 
-# --- Windows 11 Fluent Pill Button (Quick Actions & Presets) ---
+# --- Windows 11 Pill Buton (Ön Ayarlar & İşlemler) ---
 class FluentPill(tk.Frame):
     def __init__(self, parent, text, icon_str="", command=None,
                  bg='#23232b', hover_bg='#2e2e38', active_bg='#0078d4',
                  fg='#e4e4e7', hover_fg='#ffffff', active_fg='#ffffff',
-                 border_color='#30303c', font_size=8, is_active=False, **kwargs):
+                 border_color='#323240', font_size=8, is_active=False, **kwargs):
         super().__init__(parent, bg=border_color, padx=1, pady=1, **kwargs)
         self.command = command
         self.bg_color = bg
@@ -445,7 +455,7 @@ class FluentPill(tk.Frame):
         if icon_str:
             self.icon_lbl = tk.Label(
                 self.inner, text=icon_str,
-                font=("Segoe Fluent Icons", 9) if "Segoe Fluent Icons" in tkfont.families() else ("Segoe UI Emoji", 9),
+                font=("Segoe UI Emoji", 9),
                 fg=cur_fg, bg=cur_bg, cursor="hand2"
             )
             self.icon_lbl.pack(side='left', padx=(6, 2), pady=3)
@@ -525,25 +535,25 @@ class Windows11OSD:
         top_row = tk.Frame(card, bg='#1c1c22')
         top_row.pack(fill='x')
 
-        self.icon_lbl = tk.Label(top_row, text="☀️", font=("Segoe UI Emoji", 10), fg='#60cdff', bg='#1c1c22')
+        self.icon_lbl = tk.Label(top_row, text="☀️", font=("Segoe UI Emoji", 10), fg='#00e5ff', bg='#1c1c22')
         self.icon_lbl.pack(side='left')
 
         self.text_lbl = tk.Label(top_row, text="Parlaklık", font=("Segoe UI Variable Text", 9, "bold"), fg='#ffffff', bg='#1c1c22')
         self.text_lbl.pack(side='left', padx=(6, 0))
 
-        self.val_lbl = tk.Label(top_row, text="%100", font=("Segoe UI Variable Text", 8, "bold"), fg='#60cdff', bg='#1c1c22')
+        self.val_lbl = tk.Label(top_row, text="%100", font=("Segoe UI Variable Text", 8, "bold"), fg='#00e5ff', bg='#1c1c22')
         self.val_lbl.pack(side='right')
 
-        self.bar_bg = tk.Frame(card, bg='#2d2d38', height=4)
+        self.bar_bg = tk.Frame(card, bg='#33333f', height=4)
         self.bar_bg.pack(fill='x', pady=(5, 0))
         self.bar_bg.pack_propagate(False)
 
-        self.bar_fill = tk.Frame(self.bar_bg, bg='#0078d4', width=200, height=4)
+        self.bar_fill = tk.Frame(self.bar_bg, bg='#00e5ff', width=200, height=4)
         self.bar_fill.place(x=0, y=0, relheight=1.0)
 
         apply_fluent_window_style(self.window)
 
-    def show(self, text, val_percent, icon="☀️", bar_color="#60cdff"):
+    def show(self, text, val_percent, icon="☀️", bar_color="#00e5ff"):
         sw = self.window.winfo_screenwidth()
         sh = self.window.winfo_screenheight()
         x = (sw - self.width) // 2
@@ -566,7 +576,7 @@ class Windows11OSD:
         self.hide_timer = self.window.after(1400, self.window.withdraw)
 
 
-# --- Lumina App Core Window (Fluent 2.0 Quick Settings) ---
+# --- Lumina v3.2 Ana Uygulama ---
 class LuminaApp:
     def __init__(self, root):
         self.root = root
@@ -589,16 +599,14 @@ class LuminaApp:
         self.boost_active = False
 
         # Windows 11 Dark Acrylic / Mica Theme Colors
-        self.c_bg = '#1a1a20'          # Flyout base
-        self.c_surface = '#202028'     # Inner frame
-        self.c_card = '#252530'        # Card background
-        self.c_card_border = '#32323e' # 1px card border
-        self.c_border = '#2e2e38'      # Window outer border
-        self.c_accent = '#60cdff'      # Fluent cyan blue
-        self.c_accent_dark = '#0078d4' # Primary action blue
-        self.c_amber = '#fbbf24'       # Night light amber
-        self.c_text_p = '#ffffff'      # Primary text
-        self.c_text_s = '#94a3b8'      # Secondary text
+        self.c_bg = '#1a1a20'          # Flyout zemin
+        self.c_row = '#25252e'         # Kontrol satır zemini
+        self.c_row_border = '#33333f'  # Satır kenarlık
+        self.c_border = '#2e2e38'      # Pencere dış kenarlık
+        self.c_cyan = '#00e5ff'        # Windows 11 Canlı Cyan
+        self.c_amber = '#fbbf24'       # Gece Işığı Amber
+        self.c_text_p = '#ffffff'      # Birincil metin
+        self.c_text_s = '#94a3b8'      # İkincil metin
 
         self.root.overrideredirect(True)
         self.root.attributes('-topmost', True)
@@ -611,9 +619,9 @@ class LuminaApp:
             except Exception:
                 pass
 
-        # Compact Windows 11 Quick Settings Dimensions
+        # Tam içerik ölçüsü (Sıfır ölü boşluk)
         self.width = 340
-        self.height = 415
+        self.height = 315
 
         self.load_config()
         self.load_icons()
@@ -677,7 +685,7 @@ class LuminaApp:
         logo_path = get_resource_path("logo.png")
         if os.path.exists(logo_path):
             try:
-                im = Image.open(logo_path).resize((20, 20), Image.Resampling.LANCZOS)
+                im = Image.open(logo_path).resize((18, 18), Image.Resampling.LANCZOS)
                 self.logo_img = ImageTk.PhotoImage(im)
             except Exception:
                 self.logo_img = None
@@ -685,16 +693,15 @@ class LuminaApp:
             self.logo_img = None
 
     def setup_ui(self):
-        # 1px Outer Fluent Border
         self.outer_border = tk.Frame(self.root, bg=self.c_border, padx=1, pady=1)
         self.outer_border.pack(fill='both', expand=True)
 
-        self.main_container = tk.Frame(self.outer_border, bg=self.c_bg, padx=14, pady=12)
+        self.main_container = tk.Frame(self.outer_border, bg=self.c_bg, padx=12, pady=10)
         self.main_container.pack(fill='both', expand=True)
 
-        # 1. Header (Windows Logo + Lumina Title + Segmented Tab Switcher)
+        # 1. Başlık ve Sekme Değiştirici
         header = tk.Frame(self.main_container, bg=self.c_bg)
-        header.pack(fill='x', pady=(0, 10))
+        header.pack(fill='x', pady=(0, 8))
 
         h_left = tk.Frame(header, bg=self.c_bg)
         h_left.pack(side='left')
@@ -710,7 +717,7 @@ class LuminaApp:
         )
         title_lbl.pack(side='left')
 
-        # Segmented Pill Tab Switcher
+        # Sekme Butonları (Hap Stilinde)
         tab_box = tk.Frame(header, bg='#141419', padx=2, pady=2, highlightthickness=1, highlightbackground='#2c2c36')
         tab_box.pack(side='right')
 
@@ -730,7 +737,7 @@ class LuminaApp:
         self.tab_sett_btn.pack(side='left')
         self.tab_sett_btn.bind("<Button-1>", lambda e: self.switch_tab("settings"))
 
-        # 2. Content Frame
+        # 2. İçerik Alanı
         self.content_frame = tk.Frame(self.main_container, bg=self.c_bg)
         self.content_frame.pack(fill='both', expand=True)
 
@@ -738,13 +745,13 @@ class LuminaApp:
         self.build_settings_tab()
         self.switch_tab("display")
 
-        # 3. Bottom Action Bar (Fixed, never moves or leaves empty space)
+        # 3. Alt Eylem Çubuğu (Varsayılan & Çıkış)
         bottom_bar = tk.Frame(self.main_container, bg=self.c_bg)
         bottom_bar.pack(side='bottom', fill='x', pady=(6, 0))
 
         self.footer_lbl = tk.Label(
             bottom_bar, text=f"Lumina v{APP_VERSION}",
-            font=("Segoe UI", 8), fg='#64748b', bg=self.c_bg
+            font=("Segoe UI", 7), fg='#64748b', bg=self.c_bg
         )
         self.footer_lbl.pack(side='left')
 
@@ -754,7 +761,7 @@ class LuminaApp:
         self.btn_rst = FluentPill(
             b_actions, text=self.t("btn_reset"), icon_str="⟲",
             command=self.reset_all, bg='#24242e', hover_bg='#2f2f3d',
-            fg='#cbd5e1', font_size=8
+            fg='#00e5ff', font_size=8
         )
         self.btn_rst.pack(side='left', padx=(0, 4))
 
@@ -768,21 +775,21 @@ class LuminaApp:
     def build_display_tab(self):
         self.frame_display = tk.Frame(self.content_frame, bg=self.c_bg)
 
-        # Quick Action Presets (Cinema, Office, Film & Boost)
+        # Hızlı Ön Ayarlar (Sinema, Ofis, Film & Boost)
         presets_row = tk.Frame(self.frame_display, bg=self.c_bg)
-        presets_row.pack(fill='x', pady=(0, 8))
+        presets_row.pack(fill='x', pady=(0, 6))
 
         self.p_cinema = FluentPill(
             presets_row, text=self.t("p_cinema"), icon_str="🌙",
             command=lambda: self.set_preset(30, 25, 75, "cinema"), font_size=8
         )
-        self.p_cinema.pack(side='left', fill='x', expand=True, padx=(0, 3))
+        self.p_cinema.pack(side='left', fill='x', expand=True, padx=(0, 2))
 
         self.p_office = FluentPill(
             presets_row, text=self.t("p_office"), icon_str="💼",
             command=lambda: self.set_preset(60, 10, 50, "office"), font_size=8
         )
-        self.p_office.pack(side='left', fill='x', expand=True, padx=(2, 3))
+        self.p_office.pack(side='left', fill='x', expand=True, padx=(2, 2))
 
         self.p_boost = FluentPill(
             presets_row, text=self.t("p_boost"), icon_str="⚡",
@@ -790,73 +797,59 @@ class LuminaApp:
         )
         self.p_boost.pack(side='right', fill='x', expand=True, padx=(2, 0))
 
-        # --- 1. EKRAN PARLAKLIĞI KARTI ---
-        card_b = self._create_card(self.frame_display)
-        card_b.pack(fill='x', pady=3)
+        # --- 1. EKRAN PARLAKLIĞI BARI ---
+        row_b = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
+        row_b.pack(fill='x', pady=2)
 
-        head_b = tk.Frame(card_b, bg=self.c_card)
-        head_b.pack(fill='x')
+        self.icon_b_lbl = tk.Label(row_b, text="☀️", font=("Segoe UI Emoji", 10), fg='#fbbf24', bg=self.c_row, width=2)
+        self.icon_b_lbl.pack(side='left', padx=(0, 4))
 
-        tk.Label(head_b, text="☀️", font=("Segoe UI Emoji", 10), fg='#fbbf24', bg=self.c_card).pack(side='left', padx=(0, 6))
-        self.lbl_b_title = tk.Label(head_b, text=self.t("brightness"), font=("Segoe UI Variable Text", 9, "bold"), fg=self.c_text_p, bg=self.c_card)
-        self.lbl_b_title.pack(side='left')
-
-        self.badge_b = tk.Label(head_b, text=f"%{self.current_brightness}", font=("Segoe UI Variable Text", 8, "bold"), fg='#60cdff', bg='#172554', padx=6, pady=1)
-        self.badge_b.pack(side='right')
-
-        self.slider_b = FluentSlider(
-            card_b, min_val=20, max_val=100, initial=self.current_brightness,
-            accent_color='#60cdff', bg_color=self.c_card, track_bg='#383846',
+        self.slider_b = Windows11Bar(
+            row_b, min_val=20, max_val=100, initial=self.current_brightness,
+            accent_color=self.c_cyan, bg_color=self.c_row,
             command=self.on_slider_change
         )
-        self.slider_b.pack(fill='x', pady=(4, 0))
+        self.slider_b.pack(side='left', fill='x', expand=True)
 
-        # --- 2. SİSTEM SESİ KARTI ---
-        card_v = self._create_card(self.frame_display)
-        card_v.pack(fill='x', pady=3)
+        self.badge_b = tk.Label(row_b, text=f"%{self.current_brightness}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_cyan, bg=self.c_row, width=5, anchor='e')
+        self.badge_b.pack(side='right')
 
-        head_v = tk.Frame(card_v, bg=self.c_card)
-        head_v.pack(fill='x')
+        # --- 2. SİSTEM SESİ BARI (Windows 11 Birebir) ---
+        row_v = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
+        row_v.pack(fill='x', pady=2)
 
-        self.icon_speaker_lbl = tk.Label(head_v, text="🔊", font=("Segoe UI Emoji", 10), fg='#60cdff', bg=self.c_card, cursor="hand2")
-        self.icon_speaker_lbl.pack(side='left', padx=(0, 6))
-        self.icon_speaker_lbl.bind("<Button-1>", lambda e: self.toggle_mute())
+        self.icon_v_lbl = tk.Label(row_v, text="🔊", font=("Segoe UI Emoji", 10), fg=self.c_cyan, bg=self.c_row, cursor="hand2", width=2)
+        self.icon_v_lbl.pack(side='left', padx=(0, 4))
+        self.icon_v_lbl.bind("<Button-1>", lambda e: self.toggle_mute())
 
-        self.lbl_v_title = tk.Label(head_v, text=self.t("volume"), font=("Segoe UI Variable Text", 9, "bold"), fg=self.c_text_p, bg=self.c_card)
-        self.lbl_v_title.pack(side='left')
-
-        self.badge_v = tk.Label(head_v, text=f"%{self.current_volume}", font=("Segoe UI Variable Text", 8, "bold"), fg='#60cdff', bg='#172554', padx=6, pady=1)
-        self.badge_v.pack(side='right')
-
-        self.slider_v = FluentSlider(
-            card_v, min_val=0, max_val=100, initial=self.current_volume,
-            accent_color='#60cdff', bg_color=self.c_card, track_bg='#383846',
+        self.slider_v = Windows11Bar(
+            row_v, min_val=0, max_val=100, initial=self.current_volume,
+            accent_color=self.c_cyan, bg_color=self.c_row,
             command=self.on_volume_change
         )
-        self.slider_v.pack(fill='x', pady=(4, 0))
+        self.slider_v.pack(side='left', fill='x', expand=True)
 
-        # --- 3. GECE IŞIĞI KARTI ---
-        card_n = self._create_card(self.frame_display)
-        card_n.pack(fill='x', pady=3)
+        self.badge_v = tk.Label(row_v, text=f"%{self.current_volume}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_cyan, bg=self.c_row, width=5, anchor='e')
+        self.badge_v.pack(side='right')
 
-        head_n = tk.Frame(card_n, bg=self.c_card)
-        head_n.pack(fill='x')
+        # --- 3. GECE IŞIĞI BARI ---
+        row_n = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
+        row_n.pack(fill='x', pady=2)
 
-        tk.Label(head_n, text="🌙", font=("Segoe UI Emoji", 10), fg=self.c_amber, bg=self.c_card).pack(side='left', padx=(0, 6))
-        self.lbl_n_title = tk.Label(head_n, text=self.t("night_light"), font=("Segoe UI Variable Text", 9, "bold"), fg=self.c_text_p, bg=self.c_card)
-        self.lbl_n_title.pack(side='left')
+        self.icon_n_lbl = tk.Label(row_n, text="🌙", font=("Segoe UI Emoji", 10), fg=self.c_amber, bg=self.c_row, width=2)
+        self.icon_n_lbl.pack(side='left', padx=(0, 4))
 
-        self.badge_n = tk.Label(head_n, text=f"%{self.warm_tint}", font=("Segoe UI Variable Text", 8, "bold"), fg='#fbbf24', bg='#451a03', padx=6, pady=1)
-        self.badge_n.pack(side='right')
-
-        self.slider_n = FluentSlider(
-            card_n, min_val=0, max_val=50, initial=self.warm_tint,
-            accent_color='#f59e0b', bg_color=self.c_card, track_bg='#383846',
+        self.slider_n = Windows11Bar(
+            row_n, min_val=0, max_val=50, initial=self.warm_tint,
+            accent_color='#f59e0b', bg_color=self.c_row,
             command=self.on_tint_change
         )
-        self.slider_n.pack(fill='x', pady=(4, 0))
+        self.slider_n.pack(side='left', fill='x', expand=True)
 
-        # Kısayol İpucu Çubuğu
+        self.badge_n = tk.Label(row_n, text=f"%{self.warm_tint}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_amber, bg=self.c_row, width=5, anchor='e')
+        self.badge_n.pack(side='right')
+
+        # Kısayol İpucu
         self.tip_lbl = tk.Label(
             self.frame_display,
             text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()),
@@ -865,119 +858,113 @@ class LuminaApp:
         )
         self.tip_lbl.pack(pady=(4, 0))
 
-    def _create_card(self, parent):
-        outer = tk.Frame(parent, bg=self.c_card_border, padx=1, pady=1)
-        inner = tk.Frame(outer, bg=self.c_card, padx=10, pady=7)
-        inner.pack(fill='both', expand=True)
-        return inner
-
     def build_settings_tab(self):
         self.frame_settings = tk.Frame(self.content_frame, bg=self.c_bg)
 
-        # 1. Otomasyon Kartı
-        card_auto = self._create_card(self.frame_settings)
-        card_auto.pack(fill='x', pady=(0, 5))
+        # 1. Otomasyon Grubu
+        box_auto = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=6, highlightthickness=1, highlightbackground=self.c_row_border)
+        box_auto.pack(fill='x', pady=(0, 4))
 
         self.start_var = tk.BooleanVar(value=is_startup_enabled())
         self.chk_st = tk.Checkbutton(
-            card_auto, text=self.t("startup"), variable=self.start_var,
-            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_card,
-            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#333344',
+            box_auto, text=self.t("startup"), variable=self.start_var,
+            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_row,
+            activebackground=self.c_row, activeforeground=self.c_text_p, selectcolor='#333344',
             cursor="hand2", command=self.toggle_startup
         )
-        self.chk_st.pack(anchor='w', pady=(0, 2))
+        self.chk_st.pack(anchor='w', pady=(0, 1))
 
         self.sched_var = tk.BooleanVar(value=self.schedule_enabled)
         self.chk_sc = tk.Checkbutton(
-            card_auto, text=self.t("auto_night"), variable=self.sched_var,
-            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_card,
-            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#333344',
+            box_auto, text=self.t("auto_night"), variable=self.sched_var,
+            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_row,
+            activebackground=self.c_row, activeforeground=self.c_text_p, selectcolor='#333344',
             cursor="hand2", command=self.toggle_schedule
         )
-        self.chk_sc.pack(anchor='w', pady=(0, 2))
+        self.chk_sc.pack(anchor='w', pady=(0, 1))
 
         self.bat_var = tk.BooleanVar(value=self.battery_saver_enabled)
         self.chk_bat = tk.Checkbutton(
-            card_auto, text=self.t("battery_saver"), variable=self.bat_var,
-            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_card,
-            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#333344',
+            box_auto, text=self.t("battery_saver"), variable=self.bat_var,
+            font=("Segoe UI Variable Text", 8), fg=self.c_text_p, bg=self.c_row,
+            activebackground=self.c_row, activeforeground=self.c_text_p, selectcolor='#333344',
             cursor="hand2", command=self.toggle_battery
         )
         self.chk_bat.pack(anchor='w')
 
-        # 2. Tercihler Kartı (Dil & Kısayol Tuşları)
-        card_pref = self._create_card(self.frame_settings)
-        card_pref.pack(fill='x', pady=3)
+        # 2. Tercihler (Dil & Kısayollar)
+        box_pref = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=6, highlightthickness=1, highlightbackground=self.c_row_border)
+        box_pref.pack(fill='x', pady=2)
 
-        lang_row = tk.Frame(card_pref, bg=self.c_card)
-        lang_row.pack(fill='x', pady=(0, 6))
+        lang_row = tk.Frame(box_pref, bg=self.c_row)
+        lang_row.pack(fill='x', pady=(0, 4))
 
-        self.lbl_lang_t = tk.Label(lang_row, text=self.t("lang_title"), font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_text_p, bg=self.c_card)
+        self.lbl_lang_t = tk.Label(lang_row, text=self.t("lang_title"), font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_text_p, bg=self.c_row)
         self.lbl_lang_t.pack(side='left')
 
         self.btn_lang_tr = tk.Label(
             lang_row, text="TR", font=("Segoe UI", 8, "bold" if self.lang == "tr" else "normal"),
-            bg='#0078d4' if self.lang == "tr" else '#333344', fg='#ffffff', padx=8, pady=2, cursor="hand2"
+            bg='#0078d4' if self.lang == "tr" else '#333344', fg='#ffffff', padx=6, pady=1, cursor="hand2"
         )
-        self.btn_lang_tr.pack(side='right', padx=(3, 0))
+        self.btn_lang_tr.pack(side='right', padx=(2, 0))
         self.btn_lang_tr.bind("<Button-1>", lambda e: self.change_language("tr"))
 
         self.btn_lang_en = tk.Label(
             lang_row, text="EN", font=("Segoe UI", 8, "bold" if self.lang == "en" else "normal"),
-            bg='#0078d4' if self.lang == "en" else '#333344', fg='#ffffff', padx=8, pady=2, cursor="hand2"
+            bg='#0078d4' if self.lang == "en" else '#333344', fg='#ffffff', padx=6, pady=1, cursor="hand2"
         )
         self.btn_lang_en.pack(side='right')
         self.btn_lang_en.bind("<Button-1>", lambda e: self.change_language("en"))
 
-        mod_row = tk.Frame(card_pref, bg=self.c_card)
+        mod_row = tk.Frame(box_pref, bg=self.c_row)
         mod_row.pack(fill='x')
 
-        self.lbl_mod_t = tk.Label(mod_row, text=self.t("hotkey_mod_title"), font=("Segoe UI Variable Text", 8), fg=self.c_text_s, bg=self.c_card)
-        self.lbl_mod_t.pack(anchor='w', pady=(0, 4))
+        self.lbl_mod_t = tk.Label(mod_row, text=self.t("hotkey_mod_title"), font=("Segoe UI Variable Text", 8), fg=self.c_text_s, bg=self.c_row)
+        self.lbl_mod_t.pack(anchor='w', pady=(0, 2))
 
-        mod_box = tk.Frame(mod_row, bg=self.c_card)
+        mod_box = tk.Frame(mod_row, bg=self.c_row)
         mod_box.pack(fill='x')
 
         self.btn_m1 = tk.Label(
             mod_box, text="Ctrl+Alt", font=("Segoe UI", 7),
-            bg='#0078d4' if self.hotkey_mod == "ctrl_alt" else '#333344', fg='#ffffff', padx=6, pady=2, cursor="hand2"
+            bg='#0078d4' if self.hotkey_mod == "ctrl_alt" else '#333344', fg='#ffffff', padx=4, pady=1, cursor="hand2"
         )
-        self.btn_m1.pack(side='left', fill='x', expand=True, padx=(0, 2))
+        self.btn_m1.pack(side='left', fill='x', expand=True, padx=(0, 1))
         self.btn_m1.bind("<Button-1>", lambda e: self.change_hotkey_mod("ctrl_alt"))
 
         self.btn_m2 = tk.Label(
             mod_box, text="Ctrl+Shift", font=("Segoe UI", 7),
-            bg='#0078d4' if self.hotkey_mod == "ctrl_shift" else '#333344', fg='#ffffff', padx=6, pady=2, cursor="hand2"
+            bg='#0078d4' if self.hotkey_mod == "ctrl_shift" else '#333344', fg='#ffffff', padx=4, pady=1, cursor="hand2"
         )
-        self.btn_m2.pack(side='left', fill='x', expand=True, padx=(2, 2))
+        self.btn_m2.pack(side='left', fill='x', expand=True, padx=(1, 1))
         self.btn_m2.bind("<Button-1>", lambda e: self.change_hotkey_mod("ctrl_shift"))
 
         self.btn_m3 = tk.Label(
             mod_box, text="Alt+Shift", font=("Segoe UI", 7),
-            bg='#0078d4' if self.hotkey_mod == "alt_shift" else '#333344', fg='#ffffff', padx=6, pady=2, cursor="hand2"
+            bg='#0078d4' if self.hotkey_mod == "alt_shift" else '#333344', fg='#ffffff', padx=4, pady=1, cursor="hand2"
         )
-        self.btn_m3.pack(side='right', fill='x', expand=True, padx=(2, 0))
+        self.btn_m3.pack(side='right', fill='x', expand=True, padx=(1, 0))
         self.btn_m3.bind("<Button-1>", lambda e: self.change_hotkey_mod("alt_shift"))
 
-        # 3. Güncelleme ve Bilgi Kartı
-        card_up = self._create_card(self.frame_settings)
-        card_up.pack(fill='x', pady=3)
+        # 3. Güncelleme
+        box_up = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
+        box_up.pack(fill='x', pady=2)
 
-        u_head = tk.Frame(card_up, bg=self.c_card)
+        u_head = tk.Frame(box_up, bg=self.c_row)
         u_head.pack(fill='x')
 
-        self.lbl_u_title = tk.Label(u_head, text=self.t("version_status"), font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_text_p, bg=self.c_card)
+        self.lbl_u_title = tk.Label(u_head, text=self.t("version_status"), font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_text_p, bg=self.c_row)
         self.lbl_u_title.pack(side='left')
 
-        self.update_status_lbl = tk.Label(u_head, text=f"v{APP_VERSION} (Güncel)", font=("Segoe UI", 7), fg='#10b981', bg=self.c_card)
+        self.update_status_lbl = tk.Label(u_head, text=f"v{APP_VERSION} (Güncel)", font=("Segoe UI", 7), fg='#10b981', bg=self.c_row)
         self.update_status_lbl.pack(side='right')
 
         self.btn_chk = FluentPill(
-            card_up, text=self.t("check_updates"), icon_str="🔄",
+            box_up, text=self.t("check_updates"), icon_str="🔄",
             command=self.check_for_updates, bg='#2b2b38', hover_bg='#38384a',
             fg='#e2e8f0', font_size=8
         )
-        self.btn_chk.pack(fill='x', pady=(4, 0))
+        self.btn_chk.pack(fill='x', pady=(3, 0))
 
     def switch_tab(self, tab):
         self.active_tab = tab
@@ -1011,9 +998,6 @@ class LuminaApp:
         self.p_cinema.set_text(self.t("p_cinema"))
         self.p_office.set_text(self.t("p_office"))
         self.p_boost.set_text(self.t("p_boost"))
-        self.lbl_b_title.config(text=self.t("brightness"))
-        self.lbl_v_title.config(text=self.t("volume"))
-        self.lbl_n_title.config(text=self.t("night_light"))
         self.tip_lbl.config(text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()))
         self.btn_rst.set_text(self.t("btn_reset"))
         self.btn_q.set_text(self.t("btn_quit"))
@@ -1050,8 +1034,8 @@ class LuminaApp:
     def on_volume_change(self, val):
         val = int(val)
         self.current_volume = val
-        self.badge_v.config(text=f"%{val}", bg='#172554', fg='#60cdff')
-        self.icon_speaker_lbl.config(text="🔊", fg='#60cdff')
+        self.badge_v.config(text=f"%{val}", fg=self.c_cyan)
+        self.icon_v_lbl.config(text="🔊", fg=self.c_cyan)
         self.audio.set_volume(val)
 
     def on_tint_change(self, val):
@@ -1064,15 +1048,15 @@ class LuminaApp:
     def toggle_mute(self):
         muted = self.audio.toggle_mute()
         if muted:
-            self.badge_v.config(text="Sessiz", bg='#450a0a', fg='#fca5a5')
-            self.icon_speaker_lbl.config(text="🔇", fg='#f87171')
+            self.badge_v.config(text="Sessiz", fg='#f87171')
+            self.icon_v_lbl.config(text="🔇", fg='#f87171')
             self.osd.show(self.t("osd_mute"), 0, icon="🔇", bar_color="#ef4444")
         else:
             vol = self.audio.get_volume()
-            self.badge_v.config(text=f"%{vol}", bg='#172554', fg='#60cdff')
-            self.icon_speaker_lbl.config(text="🔊", fg='#60cdff')
+            self.badge_v.config(text=f"%{vol}", fg=self.c_cyan)
+            self.icon_v_lbl.config(text="🔊", fg=self.c_cyan)
             self.slider_v.set(vol)
-            self.osd.show(self.t("osd_volume"), vol, icon="🔊", bar_color="#60cdff")
+            self.osd.show(self.t("osd_volume"), vol, icon="🔊", bar_color="#00e5ff")
 
     def set_preset(self, b_val, tint_val, vol_val=None, preset_name=None):
         self.slider_b.set(b_val)
@@ -1091,14 +1075,39 @@ class LuminaApp:
         self.boost_active = not self.boost_active
         if self.boost_active:
             self.set_preset(100, 0, 100, "boost")
-            self.osd.show(self.t("osd_boost"), 100, icon="⚡", bar_color="#38bdf8")
+            self.osd.show(self.t("osd_boost"), 100, icon="⚡", bar_color="#00e5ff")
         else:
             self.set_preset(100, 0, 50, None)
             self.p_boost.set_active(False)
 
     def reset_all(self):
+        """Kullanıcının isteği: Varsayılan ayarlara (%100 saf doğal donanım ekranı) anında döndürür."""
         self.boost_active = False
-        self.set_preset(100, 0, 50, None)
+        self.current_brightness = 100
+        self.warm_tint = 0
+
+        # Donanımı 1:1 fabrika lineer rampasına kilitler
+        restore_to_factory_defaults()
+
+        # Kaydırıcı ve rozetleri güncelle
+        self.slider_b.set(100)
+        self.badge_b.config(text="%100")
+
+        self.slider_n.set(0)
+        self.badge_n.config(text="%0")
+
+        if self.audio.is_muted():
+            self.audio.toggle_mute()
+        cur_v = self.audio.get_volume()
+        self.slider_v.set(cur_v)
+        self.badge_v.config(text=f"%{cur_v}", fg=self.c_cyan)
+        self.icon_v_lbl.config(text="🔊", fg=self.c_cyan)
+
+        self.p_cinema.set_active(False)
+        self.p_office.set_active(False)
+        self.p_boost.set_active(False)
+
+        self.save_config()
         self.osd.show(self.t("osd_reset"), 100, icon="☀️", bar_color="#10b981")
 
     def toggle_startup(self):
@@ -1115,7 +1124,7 @@ class LuminaApp:
     def check_for_updates(self):
         def worker():
             try:
-                self.root.after(0, lambda: self.update_status_lbl.config(text=self.t("checking"), fg='#60cdff'))
+                self.root.after(0, lambda: self.update_status_lbl.config(text=self.t("checking"), fg='#00e5ff'))
                 req = urllib.request.Request(
                     f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
                     headers={"User-Agent": "Lumina-App"}
@@ -1194,12 +1203,12 @@ class LuminaApp:
     def apply_hotkey_brightness(self, val):
         self.slider_b.set(val)
         self.on_slider_change(val)
-        self.osd.show(self.t("osd_brightness"), val, icon="☀️", bar_color="#60cdff")
+        self.osd.show(self.t("osd_brightness"), val, icon="☀️", bar_color="#00e5ff")
 
     def apply_hotkey_volume(self, val):
         self.slider_v.set(val)
         self.on_volume_change(val)
-        self.osd.show(self.t("osd_volume"), val, icon="🔊", bar_color="#60cdff")
+        self.osd.show(self.t("osd_volume"), val, icon="🔊", bar_color="#00e5ff")
 
     def apply_hotkey_tint(self, val):
         self.slider_n.set(val)
@@ -1207,7 +1216,7 @@ class LuminaApp:
         txt = self.t("osd_night_on") if val > 0 else self.t("osd_night_off")
         self.osd.show(txt, val, icon="🌙", bar_color="#fbbf24")
 
-    # --- Background Automation & Battery ---
+    # --- Arka Plan Otomasyon & Batarya ---
     def background_checks(self):
         try:
             if self.battery_saver_enabled:
@@ -1287,7 +1296,7 @@ class LuminaApp:
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
 
     def quit_app(self):
-        restore_brightness()
+        restore_to_factory_defaults()
         if hasattr(self, 'tray_icon'):
             self.tray_icon.stop()
         self.root.destroy()
@@ -1301,7 +1310,7 @@ def main():
     try:
         root.mainloop()
     finally:
-        restore_brightness()
+        restore_to_factory_defaults()
 
 if __name__ == '__main__':
     main()
