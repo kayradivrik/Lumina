@@ -2,37 +2,50 @@
 
 ![Lumina Logo](logo.png)
 
-**Lumina**, Windows 11 masaüstü ve dizüstü bilgisayarlar için tasarlanmış; harici monitör tuşlarına, DDC/CI protokolüne veya ekran katmanı (overlay) numaralarına gerek duymadan doğrudan Windows `gdi32.dll` (`SetDeviceGammaRamp`) üzerinden çalışan ultra hafif, modern ve donanım çıkışlı bir ekran parlaklığı ve gece ışığı yöneticisidir.
+**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı (overlay) hilelerine ihtiyaç duymadan doğrudan Windows `gdi32.dll` Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir ekran parlaklığı & gece ışığı yöneticisidir.**
 
 ---
 
-## Öne Çıkan Özellikler
+## 🚀 Öne Çıkan Özellikler (v3.0 Ultimate)
 
-- **Donanımsal Gama Kontrolü (GDI32):** Harici monitörler veya laptop ekranları fark etmeksizin renk çıkışını doğrudan kısar.
-- **Sıfır Performans Kaybı:** Şeffaf overlay katmanları kullanmaz. Tam ekran oyunlarda ve uygulamalarda FPS düşüşü yaşatmaz, tıklama engeli oluşturmaz.
-- **Gece Işığı (Mavi Işık Filtresi):** Mavi (`Blue`) kanalını kısarak f.lux veya Windows Night Light benzeri göz yormayan sıcak gece tonu sağlar.
-- **Hızlı Ön Ayarlar (Presets):** Tek tıkla `Gece (%30)`, `Ofis (%60)` ve `Canlı (%100)` modları arasında anında geçiş.
-- **Windows ile Otomatik Başlatma:** Ayarlar sekmesindeki tek tıkla Windows Kayıt Defteri (`HKCU\...\Run`) entegrasyonu.
-- **C++ Düzeyinde Bellek Yönetimi (`EmptyWorkingSet`):** Sistem tepsisinde arka planda çalışırken yalnızca **~2 - 4 MB RAM** ve **%0 CPU** tüketir.
-- **Windows 11 Fluent UI & Koyu Tema:** Görev çubuğunun hemen üstünde açılan, hover efektlerine ve fare tekerleği (`Scroll Wheel`) desteğine sahip şık açılır pencere.
-- **Güvenli Sıfırlama:** Uygulama kapatıldığında ekran gama değerini otomatik olarak orijinal varsayılanına geri döndürür.
+### 1. ⌨️ Global Klavye Kısayolları & Windows 11 OSD
+Pencereyi hiç açmadan, oyun oynarken veya masaüstündeyken:
+- **`Ctrl + Alt + Yukarı Ok`** ➔ Parlaklığı %5 artırır.
+- **`Ctrl + Alt + Aşağı Ok`** ➔ Parlaklığı %5 kısar.
+- **`Ctrl + Alt + N`** ➔ Gece Işığını (Mavi Işık Filtresi) anında açar/kapatır.
+- **Modern Ekran Göstergesi (OSD):** Kısayol kullanıldığında ekranın alt ortasında Windows 11 Fluent tarzı yarı saydam bir parlaklık göstergesi belirip 1.5 saniye sonra yumuşakça kaybolur.
+
+### 2. 🌙 Gece Işığı (Mavi Işık Filtresi)
+Win32 `SetDeviceGammaRamp` üzerinde mavi (`Blue`) kanalını kısarak f.lux veya Windows Night Light benzeri **göz yormayan sıcak amber gece modu** sağlar.
+
+### 3. ⏰ Akıllı Gece/Gündüz Zamanlayıcısı (Smart Schedule)
+- **20:00 - 08:00 Arası:** Otomatik olarak gece moduna geçer (%40 Parlaklık, %25 Gece Işığı).
+- **08:00 Sonrası:** Otomatik olarak %100 doğal gün ışığına geri döner.
+
+### 4. 🔋 Akıllı Pil Koruma Modu (Dizüstü Bilgisayarlar İçin)
+Win32 Güç API'si ile şarj cihazının çıkarıldığını otomatik algılar; pil moduna geçildiğinde parlaklığı otomatik olarak %50'ye çekerek batarya ömrünü uzatır.
+
+### 5. ⚡ C++ Seviyesinde Bellek Tüketimi (`EmptyWorkingSet`)
+Windows çekirdek API'si ile çalışma kümesi kırpılır. Sistem tepsisinde arka plandayken yalnızca **~2 - 4 MB RAM** ve **%0 CPU** tüketir.
+
+### 6. 🌐 GitHub Otomatik Güncelleme Kontrolü
+Ayarlar sekmesinden tek tıkla GitHub Releases API'si sorgulanır; yeni bir sürüm çıktığında doğrudan bildirim sunar.
 
 ---
 
-## Kurulum ve Çalıştırma
+## 📥 Kurulum ve İndirme
 
-### Yöntem 1: Tek Tıkla Kurulum (Önerilen)
-`dist/Lumina_Setup.exe` dosyasını çalıştırarak masaüstünüze ve Başlat Menünüze otomatik olarak ekleyebilirsiniz.
-
-### Yöntem 2: Taşınabilir Sürüm (Portable)
-`dist/Lumina.exe` dosyasını doğrudan çalıştırabilirsiniz; herhangi bir kurulum gerektirmez.
+| Sürüm | Açıklama | Dosya |
+| :--- | :--- | :--- |
+| **Kurulum Sihirbazı (Önerilen)** | Masaüstü ve Başlat Menüsüne kısayol ekleyen tek tık kurulum paketi. | [`dist/Lumina_Setup.exe`](dist/Lumina_Setup.exe) |
+| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan `.exe`. | [`dist/Lumina.exe`](dist/Lumina.exe) |
 
 ---
 
-## Geliştirici / Kaynak Koddan Derleme
+## 🛠️ Kaynak Koddan Çalıştırma ve Derleme
 
 ```bash
-# 1. Bağımlılıkları Yükleyin
+# 1. Gereksinimleri Yükleyin
 pip install -r requirements.txt
 
 # 2. Kaynak Koddan Çalıştırın

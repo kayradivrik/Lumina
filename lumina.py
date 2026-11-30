@@ -1,9 +1,12 @@
 import sys
 import os
 import threading
+import time
+import json
 import gc
 import winreg
 import webbrowser
+import urllib.request
 import ctypes
 from ctypes import wintypes
 import tkinter as tk
@@ -11,10 +14,11 @@ from PIL import Image, ImageDraw, ImageTk
 import pystray
 
 APP_NAME = "Lumina"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 APP_AUTHOR = "Kayra"
-GITHUB_URL = "https://github.com"
+GITHUB_REPO = "kayra/Lumina"  # GitHub repo yolu
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+CONFIG_FILE = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'Lumina_config.json')
 
 def get_resource_path(relative_path):
     """PyInstaller tek dosya ve yerel çalışma dizinini destekleyen kaynak bulucu."""
@@ -38,6 +42,16 @@ class RECT(ctypes.Structure):
         ('bottom', wintypes.LONG),
     ]
 
+class SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [
+        ('ACLineStatus', wintypes.BYTE),
+        ('BatteryFlag', wintypes.BYTE),
+        ('BatteryLifePercent', wintypes.BYTE),
+        ('Reserved1', wintypes.BYTE),
+        ('BatteryLifeTime', wintypes.DWORD),
+        ('BatteryFullLifeTime', wintypes.DWORD)
+    ]
+
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 kernel32 = ctypes.windll.kernel32
@@ -47,7 +61,7 @@ _reusable_ramp = RAMP()
 original_ramp = RAMP()
 has_original_ramp = False
 
-# Uygulama açılışında orijinal gama ayarını yedekle
+# Uygulama açılışında orijinal gama ayarını güvenle yedekle
 hdc_init = user32.GetDC(0)
 if hdc_init:
     try:
@@ -66,15 +80,10 @@ def trim_memory():
         pass
 
 def apply_gamma(brightness_percent, warm_tint_percent=0):
-    """
-    Donanımsal parlaklık ve mavi ışık filtresini uygular.
-    brightness_percent: 20 - 100
-    warm_tint_percent: 0 - 50 (Mavi kanalını kısarak sıcak gece tonu verir)
-    """
+    """Donanımsal parlaklık ve mavi ışık filtresini uygular."""
     b_factor = max(0.20, min(1.0, brightness_percent / 100.0))
     warm_factor = max(0.0, min(0.50, warm_tint_percent / 100.0))
 
-    # Kırmızı ve yeşil parlaklıkla ölçeklenir, mavi ise sıcak ton faktörüyle yumuşatılır
     red_factor = b_factor
     green_factor = b_factor * (1.0 - (warm_factor * 0.25))
     blue_factor = b_factor * (1.0 - warm_factor)
@@ -112,15 +121,22 @@ def get_work_area():
     user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)  # SPI_GETWORKAREA
     return rect.left, rect.top, rect.right, rect.bottom
 
-# --- Windows Başlangıç Kayıt Defteri Kontrolü ---
+def get_battery_status():
+    """0: Pil, 1: Şarjda, 255: Masaüstü (Bilinmiyor)"""
+    try:
+        status = SYSTEM_POWER_STATUS()
+        if kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            return status.ACLineStatus, status.BatteryLifePercent
+    except Exception:
+        pass
+    return 255, 100
+
 def is_startup_enabled():
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_RUN_KEY, 0, winreg.KEY_READ)
         winreg.QueryValueEx(key, APP_NAME)
         winreg.CloseKey(key)
         return True
-    except FileNotFoundError:
-        return False
     except Exception:
         return False
 
@@ -137,8 +153,7 @@ def set_startup(enabled):
                 pass
         winreg.CloseKey(key)
         return True
-    except Exception as e:
-        print("Startup error:", e)
+    except Exception:
         return False
 
 
@@ -170,18 +185,15 @@ def draw_vector_icon(icon_type, size=20, color="#ffffff"):
             draw.line((x1, y1, x2, y2), fill=color, width=width)
 
     elif icon_type == "moon":
-        # Hilal Gece İkonu
         r = 12 * scale
         draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color)
         draw.ellipse((cx - r * 0.4, cy - r * 1.1, cx + r * 1.4, cy + r * 0.7), fill=(0, 0, 0, 0))
 
     elif icon_type == "gear":
-        # Ayarlar Dişli İkonu
         draw.ellipse((cx - 10*scale, cy - 10*scale, cx + 10*scale, cy + 10*scale), outline=color, width=int(3*scale))
         draw.ellipse((cx - 4*scale, cy - 4*scale, cx + 4*scale, cy + 4*scale), fill=color)
 
     elif icon_type == "display":
-        # Monitör İkonu
         draw.rounded_rectangle([(cx - 12*scale, cy - 9*scale), (cx + 12*scale, cy + 6*scale)], radius=3*scale, outline=color, width=int(2*scale))
         draw.line([(cx, cy + 6*scale), (cx, cy + 11*scale)], fill=color, width=int(2*scale))
         draw.line([(cx - 6*scale, cy + 11*scale), (cx + 6*scale, cy + 11*scale)], fill=color, width=int(2*scale))
@@ -211,10 +223,10 @@ def create_tray_icon():
             return Image.open(ico_path)
         except Exception:
             pass
-    return draw_vector_icon("sun", size=64, color="#f59e0b")
+    return draw_vector_icon("sun", size=64, color="#0078d4")
 
 
-# --- Fluent Modern Buton ---
+# --- Fluent Buton ---
 class FluentButton(tk.Frame):
     def __init__(self, parent, text, icon_img=None, command=None, bg='#21212b', hover_bg='#2b2b38',
                  active_bg='#38384a', fg='#e4e4e7', hover_fg='#ffffff', border_color='#2d2d3a',
@@ -279,7 +291,70 @@ class FluentButton(tk.Frame):
             self.command()
 
 
-# --- Ana Lumina Uygulaması ---
+# --- Windows 11 Modern OSD (On-Screen Display Flyout) ---
+class Windows11OSD:
+    def __init__(self, master):
+        self.window = tk.Toplevel(master)
+        self.window.overrideredirect(True)
+        self.window.attributes('-topmost', True)
+        self.window.attributes('-alpha', 0.94)
+        self.window.configure(bg='#181822')
+        self.window.withdraw()
+
+        self.width = 240
+        self.height = 56
+        self.hide_timer = None
+
+        border = tk.Frame(self.window, bg='#2a2a3a', padx=1, pady=1)
+        border.pack(fill='both', expand=True)
+
+        card = tk.Frame(border, bg='#181822', padx=14, pady=8)
+        card.pack(fill='both', expand=True)
+
+        top_row = tk.Frame(card, bg='#181822')
+        top_row.pack(fill='x')
+
+        self.icon_lbl = tk.Label(top_row, text="☀️", font=("Segoe UI Emoji", 11), fg='#38bdf8', bg='#181822')
+        self.icon_lbl.pack(side='left')
+
+        self.text_lbl = tk.Label(top_row, text="Parlaklık", font=("Segoe UI Variable Text", 9, "bold"), fg='#ffffff', bg='#181822')
+        self.text_lbl.pack(side='left', padx=(6, 0))
+
+        self.val_lbl = tk.Label(top_row, text="%100", font=("Segoe UI Variable Text", 9, "bold"), fg='#818cf8', bg='#181822')
+        self.val_lbl.pack(side='right')
+
+        # İlerleme Çubuğu (Bar)
+        self.bar_bg = tk.Frame(card, bg='#272738', height=6)
+        self.bar_bg.pack(fill='x', pady=(6, 0))
+        self.bar_bg.pack_propagate(False)
+
+        self.bar_fill = tk.Frame(self.bar_bg, bg='#0078d4', width=200, height=6)
+        self.bar_fill.place(x=0, y=0, relheight=1.0)
+
+    def show(self, text, val_percent, icon="☀️", bar_color="#0078d4"):
+        sw = self.window.winfo_screenwidth()
+        sh = self.window.winfo_screenheight()
+        x = (sw - self.width) // 2
+        y = sh - self.height - 75  # Ekranın alt ortası (Windows ses çubuğu gibi)
+
+        self.window.geometry(f"{self.width}x{self.height}+{x}+{y}")
+        self.text_lbl.config(text=text)
+        self.val_lbl.config(text=f"%{val_percent}")
+        self.icon_lbl.config(text=icon)
+        self.bar_fill.config(bg=bar_color)
+
+        rel_w = max(0.05, min(1.0, val_percent / 100.0))
+        self.bar_fill.place(x=0, y=0, relwidth=rel_w, relheight=1.0)
+
+        self.window.deiconify()
+        self.window.lift()
+
+        if self.hide_timer:
+            self.window.after_cancel(self.hide_timer)
+        self.hide_timer = self.window.after(1400, self.window.withdraw)
+
+
+# --- Ana Lumina v3.0 Uygulaması ---
 class LuminaApp:
     def __init__(self, root):
         self.root = root
@@ -288,12 +363,17 @@ class LuminaApp:
         self.warm_tint = 0
         self.active_tab = "display"
 
-        # Tema Renkleri
+        # Ayar Değişkenleri
+        self.schedule_enabled = False
+        self.battery_saver_enabled = True
+        self.hotkeys_enabled = True
+        self.last_battery_state = 1
+
         self.c_bg = '#0e0e12'
         self.c_surface = '#181820'
         self.c_border = '#262634'
         self.c_card = '#1c1c26'
-        self.c_accent = '#6366f1'
+        self.c_accent = '#0078d4'
         self.c_text_p = '#f4f4f8'
         self.c_text_s = '#8e8e9f'
 
@@ -308,37 +388,72 @@ class LuminaApp:
             except Exception:
                 pass
 
-        self.width = 330
-        self.height = 360
+        self.width = 340
+        self.height = 420
 
+        self.load_config()
         self.load_icons()
         self.setup_ui()
         self.setup_events()
+
+        self.osd = Windows11OSD(self.root)
 
         self.root.withdraw()
         self.tray_image = create_tray_icon()
         self.setup_tray()
 
-        self.root.after(400, trim_memory)
+        # Arka Plan Servisleri:
+        # 1. Global Klavye Kısayolları Thread'i
+        threading.Thread(target=self.hotkey_listener_thread, daemon=True).start()
+        # 2. Pil ve Zamanlayıcı Döngüsü
+        self.root.after(3000, self.background_checks)
+        # 3. Bellek temizliği
+        self.root.after(500, trim_memory)
+
+    def load_config(self):
+        try:
+            if os.path.exists(CONFIG_FILE):
+                with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                    cfg = json.load(f)
+                    self.current_brightness = cfg.get('brightness', 100)
+                    self.warm_tint = cfg.get('warm_tint', 0)
+                    self.schedule_enabled = cfg.get('schedule_enabled', False)
+                    self.battery_saver_enabled = cfg.get('battery_saver_enabled', True)
+                    self.hotkeys_enabled = cfg.get('hotkeys_enabled', True)
+        except Exception:
+            pass
+
+    def save_config(self):
+        try:
+            cfg = {
+                'brightness': self.current_brightness,
+                'warm_tint': self.warm_tint,
+                'schedule_enabled': self.schedule_enabled,
+                'battery_saver_enabled': self.battery_saver_enabled,
+                'hotkeys_enabled': self.hotkeys_enabled
+            }
+            with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+                json.dump(cfg, f)
+        except Exception:
+            pass
 
     def load_icons(self):
-        self.icon_display_tab = ImageTk.PhotoImage(draw_vector_icon("display", size=15, color="#818cf8"))
-        self.icon_settings_tab = ImageTk.PhotoImage(draw_vector_icon("gear", size=15, color="#818cf8"))
+        self.icon_display_tab = ImageTk.PhotoImage(draw_vector_icon("display", size=15, color="#00a4ef"))
+        self.icon_settings_tab = ImageTk.PhotoImage(draw_vector_icon("gear", size=15, color="#00a4ef"))
         self.icon_sun = ImageTk.PhotoImage(draw_vector_icon("sun", size=16, color="#fbbf24"))
         self.icon_moon = ImageTk.PhotoImage(draw_vector_icon("moon", size=15, color="#fb923c"))
         self.icon_reset = ImageTk.PhotoImage(draw_vector_icon("reset", size=14, color="#a5b4fc"))
         self.icon_power = ImageTk.PhotoImage(draw_vector_icon("power", size=14, color="#f87171"))
 
-        # Başlık Logosu (512x512 logo.png varsa onu yükle)
         logo_path = get_resource_path("logo.png")
         if os.path.exists(logo_path):
             try:
                 im = Image.open(logo_path).resize((24, 24), Image.Resampling.LANCZOS)
                 self.logo_header = ImageTk.PhotoImage(im)
             except Exception:
-                self.logo_header = ImageTk.PhotoImage(draw_vector_icon("sun", size=22, color="#38bdf8"))
+                self.logo_header = ImageTk.PhotoImage(draw_vector_icon("sun", size=22, color="#0078d4"))
         else:
-            self.logo_header = ImageTk.PhotoImage(draw_vector_icon("sun", size=22, color="#38bdf8"))
+            self.logo_header = ImageTk.PhotoImage(draw_vector_icon("sun", size=22, color="#0078d4"))
 
     def setup_ui(self):
         self.outer_border = tk.Frame(self.root, bg=self.c_border, padx=1, pady=1)
@@ -356,32 +471,32 @@ class LuminaApp:
 
         title_lbl = tk.Label(
             header,
-            text=APP_NAME,
+            text=f"{APP_NAME} ✦",
             font=("Segoe UI Variable Display", 12, "bold"),
             fg=self.c_text_p,
             bg=self.c_surface
         )
         title_lbl.pack(side='left')
 
-        badge_container = tk.Frame(header, bg='#242436', padx=7, pady=2)
+        badge_container = tk.Frame(header, bg='#1e293b', padx=8, pady=2)
         badge_container.pack(side='right')
 
         self.badge_lbl = tk.Label(
             badge_container,
             text=f"%{self.current_brightness}",
             font=("Segoe UI Variable Text", 10, "bold"),
-            fg='#818cf8',
-            bg='#242436'
+            fg='#38bdf8',
+            bg='#1e293b'
         )
         self.badge_lbl.pack()
 
-        # 2. Modern Sekme Çubuğu (Tabs: Ekran | Ayarlar)
+        # 2. Sekmeler (Tabs)
         tab_bar = tk.Frame(self.card, bg='#13131a', padx=2, pady=2)
         tab_bar.pack(fill='x', padx=16, pady=(0, 10))
 
         self.tab_btn_display = tk.Button(
             tab_bar,
-            text=" Ekran",
+            text=" Ekran Kontrolü",
             image=self.icon_display_tab,
             compound='left',
             font=("Segoe UI Variable Text", 9, "bold"),
@@ -398,7 +513,7 @@ class LuminaApp:
 
         self.tab_btn_settings = tk.Button(
             tab_bar,
-            text=" Ayarlar",
+            text=" Gelişmiş Ayarlar",
             image=self.icon_settings_tab,
             compound='left',
             font=("Segoe UI Variable Text", 9),
@@ -413,7 +528,7 @@ class LuminaApp:
         )
         self.tab_btn_settings.pack(side='right', fill='x', expand=True, padx=(2, 0))
 
-        # 3. Sekme İçerikleri Kapsayıcısı
+        # 3. Sekme İçerikleri
         self.content_frame = tk.Frame(self.card, bg=self.c_surface)
         self.content_frame.pack(fill='both', expand=True, padx=16)
 
@@ -424,7 +539,7 @@ class LuminaApp:
         # 4. Alt Bilgi
         footer = tk.Label(
             self.card,
-            text=f"{APP_NAME} v{APP_VERSION} • Win32 GDI32 Donanım Çıkışı",
+            text=f"{APP_NAME} v{APP_VERSION} Pro • Windows 11 Fluent UI",
             font=("Segoe UI", 7),
             fg='#606072',
             bg=self.c_surface
@@ -434,7 +549,7 @@ class LuminaApp:
     def build_display_tab(self):
         self.frame_display = tk.Frame(self.content_frame, bg=self.c_surface)
 
-        # Hızlı Ön Ayarlar (Quick Presets)
+        # Hızlı Ön Ayarlar
         presets_box = tk.Frame(self.frame_display, bg=self.c_surface)
         presets_box.pack(fill='x', pady=(0, 8))
 
@@ -447,7 +562,7 @@ class LuminaApp:
         p100 = FluentButton(presets_box, text="Canlı (%100)", command=lambda: self.set_preset(100, 0), font_size=8, bold=True)
         p100.pack(side='right', fill='x', expand=True, padx=(3, 0))
 
-        # Parlaklık Kaydırıcı Kartı
+        # Parlaklık Slider Kartı
         b_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=8)
         b_box.pack(fill='x', pady=4)
 
@@ -465,7 +580,7 @@ class LuminaApp:
             showvalue=False,
             bg=self.c_card,
             fg=self.c_text_p,
-            activebackground='#818cf8',
+            activebackground='#0078d4',
             troughcolor='#262634',
             highlightthickness=0,
             bd=0,
@@ -478,7 +593,7 @@ class LuminaApp:
         self.slider.set(self.current_brightness)
         self.slider.pack(fill='x', pady=(4, 0))
 
-        # Gece Işığı / Sıcak Ton Kartı
+        # Gece Işığı Kartı
         tint_box = tk.Frame(self.frame_display, bg=self.c_card, padx=10, pady=8)
         tint_box.pack(fill='x', pady=6)
 
@@ -515,9 +630,19 @@ class LuminaApp:
         self.tint_slider.set(self.warm_tint)
         self.tint_slider.pack(fill='x', pady=(4, 0))
 
-        # Hızlı Butonlar (Sıfırla ve Çıkış)
+        # Kısayol İpuçları
+        tip_lbl = tk.Label(
+            self.frame_display,
+            text="Kısayol: Ctrl + Alt + Yukarı/Aşağı Ok • Ctrl + Alt + N (Gece)",
+            font=("Segoe UI", 7),
+            fg='#666678',
+            bg=self.c_surface
+        )
+        tip_lbl.pack(pady=(4, 6))
+
+        # Alt Butonlar
         actions = tk.Frame(self.frame_display, bg=self.c_surface)
-        actions.pack(fill='x', pady=(8, 0))
+        actions.pack(fill='x')
 
         btn_rst = FluentButton(actions, text="Varsayılan (%100)", icon_img=self.icon_reset, command=self.reset_all, fg='#c7d2fe')
         btn_rst.pack(side='left', fill='x', expand=True, padx=(0, 4))
@@ -528,65 +653,70 @@ class LuminaApp:
     def build_settings_tab(self):
         self.frame_settings = tk.Frame(self.content_frame, bg=self.c_surface)
 
-        # 1. Başlangıçta Çalıştırma Seçeneği
-        st_box = tk.Frame(self.frame_settings, bg=self.c_card, padx=12, pady=10)
-        st_box.pack(fill='x', pady=(0, 8))
+        # 1. Başlangıç ve Otomasyon Kutusu
+        box_auto = tk.Frame(self.frame_settings, bg=self.c_card, padx=12, pady=10)
+        box_auto.pack(fill='x', pady=(0, 6))
 
+        # Windows ile Başlat
         self.start_var = tk.BooleanVar(value=is_startup_enabled())
-        chk = tk.Checkbutton(
-            st_box,
-            text="Windows ile Otomatik Başlat",
-            variable=self.start_var,
-            font=("Segoe UI Variable Text", 9, "bold"),
-            fg=self.c_text_p,
-            bg=self.c_card,
-            activebackground=self.c_card,
-            activeforeground=self.c_text_p,
-            selectcolor='#262634',
-            cursor="hand2",
-            command=self.toggle_startup
+        chk_st = tk.Checkbutton(
+            box_auto, text="Windows ile Otomatik Başlat", variable=self.start_var,
+            font=("Segoe UI Variable Text", 9), fg=self.c_text_p, bg=self.c_card,
+            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#262634',
+            cursor="hand2", command=self.toggle_startup
         )
-        chk.pack(anchor='w')
+        chk_st.pack(anchor='w', pady=(0, 4))
 
-        hint_st = tk.Label(
-            st_box,
-            text="Sistem tepsisinde sessizce arka planda çalışır.",
-            font=("Segoe UI", 7),
-            fg=self.c_text_s,
-            bg=self.c_card
+        # Akıllı Gece/Gündüz Zamanlayıcısı
+        self.sched_var = tk.BooleanVar(value=self.schedule_enabled)
+        chk_sc = tk.Checkbutton(
+            box_auto, text="Otomatik Gece Modu (20:00 - 08:00)", variable=self.sched_var,
+            font=("Segoe UI Variable Text", 9), fg=self.c_text_p, bg=self.c_card,
+            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#262634',
+            cursor="hand2", command=self.toggle_schedule
         )
-        hint_st.pack(anchor='w', padx=(24, 0))
+        chk_sc.pack(anchor='w', pady=(0, 4))
 
-        # 2. Hakkında ve Bilgi Kutusu
-        about_box = tk.Frame(self.frame_settings, bg=self.c_card, padx=12, pady=10)
-        about_box.pack(fill='x', pady=4)
-
-        ab_title = tk.Label(
-            about_box,
-            text=f"{APP_NAME} Production Edition",
-            font=("Segoe UI Variable Text", 9, "bold"),
-            fg='#818cf8',
-            bg=self.c_card
+        # Pil Tasarruf Modu
+        self.bat_var = tk.BooleanVar(value=self.battery_saver_enabled)
+        chk_bat = tk.Checkbutton(
+            box_auto, text="Pilde Otomatik Parlaklık Kıs (%50)", variable=self.bat_var,
+            font=("Segoe UI Variable Text", 9), fg=self.c_text_p, bg=self.c_card,
+            activebackground=self.c_card, activeforeground=self.c_text_p, selectcolor='#262634',
+            cursor="hand2", command=self.toggle_battery
         )
-        ab_title.pack(anchor='w')
+        chk_bat.pack(anchor='w')
 
-        ab_desc = tk.Label(
-            about_box,
-            text="DDC/CI ve Overlay gerektirmeyen, doğrudan gdi32.dll Win32 gama tabanlı hafif ekran parlaklığı yöneticisi.",
-            font=("Segoe UI", 8),
-            fg=self.c_text_s,
-            bg=self.c_card,
-            wraplength=270,
-            justify='left'
+        # 2. Güncelleme ve GitHub Kutusu
+        box_update = tk.Frame(self.frame_settings, bg=self.c_card, padx=12, pady=10)
+        box_update.pack(fill='x', pady=4)
+
+        u_head = tk.Frame(box_update, bg=self.c_card)
+        u_head.pack(fill='x')
+
+        u_title = tk.Label(u_head, text="Sürüm Durumu", font=("Segoe UI Variable Text", 9, "bold"), fg='#818cf8', bg=self.c_card)
+        u_title.pack(side='left')
+
+        self.update_status_lbl = tk.Label(u_head, text=f"v{APP_VERSION} (Güncel)", font=("Segoe UI", 8), fg='#10b981', bg=self.c_card)
+        self.update_status_lbl.pack(side='right')
+
+        btn_chk = FluentButton(
+            box_update,
+            text="Güncellemeleri Denetle",
+            command=self.check_for_updates,
+            bg='#232332',
+            fg='#38bdf8',
+            font_size=8
         )
-        ab_desc.pack(anchor='w', pady=(3, 8))
+        btn_chk.pack(fill='x', pady=(6, 4))
 
         btn_gh = FluentButton(
-            about_box,
+            box_update,
             text="GitHub Repository",
-            command=lambda: webbrowser.open(GITHUB_URL),
+            command=lambda: webbrowser.open(f"https://github.com/{GITHUB_REPO}"),
             bg='#232332',
-            fg='#38bdf8'
+            fg='#e4e4e7',
+            font_size=8
         )
         btn_gh.pack(fill='x')
 
@@ -619,12 +749,14 @@ class LuminaApp:
         self.current_brightness = val
         self.badge_lbl.config(text=f"%{val}")
         apply_gamma(self.current_brightness, self.warm_tint)
+        self.save_config()
 
     def on_tint_change(self, val):
         val = int(val)
         self.warm_tint = val
         self.tint_val_lbl.config(text=f"%{val}")
         apply_gamma(self.current_brightness, self.warm_tint)
+        self.save_config()
 
     def set_preset(self, brightness, tint):
         self.slider.set(brightness)
@@ -634,13 +766,113 @@ class LuminaApp:
         self.badge_lbl.config(text=f"%{brightness}")
         self.tint_val_lbl.config(text=f"%{tint}")
         apply_gamma(brightness, tint)
+        self.save_config()
 
     def reset_all(self):
         self.set_preset(100, 0)
+        self.osd.show("Lumina Sıfırlandı", 100, "☀️", "#0078d4")
 
     def toggle_startup(self):
-        enabled = self.start_var.get()
-        set_startup(enabled)
+        set_startup(self.start_var.get())
+
+    def toggle_schedule(self):
+        self.schedule_enabled = self.sched_var.get()
+        self.save_config()
+
+    def toggle_battery(self):
+        self.battery_saver_enabled = self.bat_var.get()
+        self.save_config()
+
+    def check_for_updates(self):
+        def worker():
+            try:
+                self.root.after(0, lambda: self.update_status_lbl.config(text="Denetleniyor...", fg='#38bdf8'))
+                req = urllib.request.Request(
+                    f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+                    headers={"User-Agent": "Lumina-App"}
+                )
+                with urllib.request.urlopen(req, timeout=4) as response:
+                    data = json.loads(response.read().decode())
+                    tag = data.get("tag_name", "").replace("v", "")
+                    if tag and tag > APP_VERSION:
+                        self.root.after(0, lambda: self.update_status_lbl.config(text=f"v{tag} Mevcut!", fg='#fbbf24'))
+                    else:
+                        self.root.after(0, lambda: self.update_status_lbl.config(text="En son sürümdesiniz ✓", fg='#10b981'))
+            except Exception:
+                self.root.after(0, lambda: self.update_status_lbl.config(text="Sunucuya bağlanılamadı", fg='#8e8e9f'))
+        threading.Thread(target=worker, daemon=True).start()
+
+    # --- Arka Plan Global Tuş Dinleyici (Hotkeys) ---
+    def hotkey_listener_thread(self):
+        """Ctrl + Alt + Yukarı/Aşağı/N tuşlarını sıfır gecikmeyle arka planda dinler."""
+        VK_CONTROL = 0x11
+        VK_MENU = 0x12  # Alt
+        VK_UP = 0x26
+        VK_DOWN = 0x28
+        VK_N = 0x4E
+
+        while True:
+            time.sleep(0.06)
+            if not self.hotkeys_enabled:
+                continue
+
+            ctrl_down = (user32.GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0
+            alt_down = (user32.GetAsyncKeyState(VK_MENU) & 0x8000) != 0
+
+            if ctrl_down and alt_down:
+                if (user32.GetAsyncKeyState(VK_UP) & 0x8000) != 0:
+                    new_val = min(100, self.current_brightness + 5)
+                    self.root.after(0, lambda v=new_val: self.apply_hotkey_brightness(v))
+                    time.sleep(0.20)
+                elif (user32.GetAsyncKeyState(VK_DOWN) & 0x8000) != 0:
+                    new_val = max(20, self.current_brightness - 5)
+                    self.root.after(0, lambda v=new_val: self.apply_hotkey_brightness(v))
+                    time.sleep(0.20)
+                elif (user32.GetAsyncKeyState(VK_N) & 0x8000) != 0:
+                    # Gece Işığını Toggle Et
+                    new_tint = 30 if self.warm_tint == 0 else 0
+                    self.root.after(0, lambda t=new_tint: self.apply_hotkey_tint(t))
+                    time.sleep(0.35)
+
+    def apply_hotkey_brightness(self, new_val):
+        self.slider.set(new_val)
+        self.on_slider_change(new_val)
+        self.osd.show("Ekran Parlaklığı", new_val, "☀️", "#0078d4")
+
+    def apply_hotkey_tint(self, new_tint):
+        self.tint_slider.set(new_tint)
+        self.on_tint_change(new_tint)
+        txt = "Gece Işığı Açık" if new_tint > 0 else "Gece Işığı Kapalı"
+        self.osd.show(txt, new_tint * 2 if new_tint > 0 else 100, "🌙", "#f97316")
+
+    # --- Pil ve Zamanlayıcı Arka Plan Servisi ---
+    def background_checks(self):
+        try:
+            # 1. Akıllı Pil Kontrolü
+            if self.battery_saver_enabled:
+                ac_status, _ = get_battery_status()
+                # Şarjdan pile geçiş algılandı
+                if ac_status == 0 and self.last_battery_state == 1:
+                    if self.current_brightness > 55:
+                        self.set_preset(50, self.warm_tint)
+                        self.osd.show("Pil Tasarruf Modu (%50)", 50, "🔋", "#10b981")
+                self.last_battery_state = ac_status
+
+            # 2. Otomatik Zamanlayıcı (20:00 Gece / 08:00 Gündüz)
+            if self.schedule_enabled:
+                cur_hour = time.localtime().tm_hour
+                if cur_hour >= 20 or cur_hour < 8:
+                    if self.warm_tint == 0 and self.current_brightness > 50:
+                        self.set_preset(40, 25)
+                        self.osd.show("Otomatik Gece Modu", 40, "🌙", "#fb923c")
+                elif cur_hour == 8 and time.localtime().tm_min < 2:
+                    if self.warm_tint > 0 or self.current_brightness < 80:
+                        self.set_preset(100, 0)
+                        self.osd.show("Gündüz Modu", 100, "☀️", "#0078d4")
+        except Exception:
+            pass
+
+        self.root.after(30000, self.background_checks)
 
     def show_popup(self):
         _, _, right, bottom = get_work_area()
@@ -668,6 +900,7 @@ class LuminaApp:
     def setup_tray(self):
         menu = pystray.Menu(
             pystray.MenuItem(f"{APP_NAME} Aç / Gizle", lambda: self.root.after(0, self.toggle_popup), default=True),
+            pystray.MenuItem("Gece Modu (%30)", lambda: self.root.after(0, lambda: self.set_preset(30, 25))),
             pystray.MenuItem("Varsayılan (%100)", lambda: self.root.after(0, self.reset_all)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Çıkış", lambda: self.root.after(0, self.quit_app))
@@ -691,6 +924,8 @@ class LuminaApp:
 def main():
     root = tk.Tk()
     app = LuminaApp(root)
+    # Açılışta kaydedilen son parlaklığı uygula
+    apply_gamma(app.current_brightness, app.warm_tint)
     try:
         root.mainloop()
     finally:
