@@ -48,8 +48,8 @@
 
 | Sürüm | Açıklama | Dosya |
 | :--- | :--- | :--- |
-| **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve Windows Yüklü Uygulamalar entegrasyonlu kurulum & kaldırıcı paketi. | [`dist/Lumina_Setup.exe`](dist/Lumina_Setup.exe) |
-| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [`dist/Lumina.exe`](dist/Lumina.exe) |
+| **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve Windows Yüklü Uygulamalar entegrasyonlu kurulum & kaldırıcı paketi. | [`Lumina_Setup.exe`](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina_Setup.exe) |
+| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [`Lumina.exe`](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina.exe) |
 
 > [!NOTE]
 > **Windows SmartScreen Uyarısı Hakkında:** Lumina tamamen ücretsiz ve açık kaynaklı bir proje olduğu için ücretli EV kod imzalama sertifikasıyla imzalanmamıştır. İndirilen `.exe` dosyasını ilk kez açarken Windows Defender SmartScreen *"Windows bilgisayarınızı korudu"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğiyle devam edebilirsiniz. Dilerseniz kaynak kodu inceleyip aşağıda anlatıldığı gibi kendi bilgisayarınızda 3 komutla derleyebilir veya GitHub Releases'taki `SHA256SUMS.txt` ile dosya bütünlüğünü doğrulayabilirsiniz.

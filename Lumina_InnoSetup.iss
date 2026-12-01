@@ -2,7 +2,7 @@
 #define MyAppName "Lumina"
 #define MyAppVersion "5.0.0"
 #define MyAppPublisher "Kayra"
-#define MyAppURL "https://github.com"
+#define MyAppURL "https://github.com/kayradivrik/Lumina"
 #define MyAppExeName "Lumina.exe"
 
 [Setup]

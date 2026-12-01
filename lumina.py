@@ -44,7 +44,7 @@ except Exception:
 APP_NAME = "Lumina"
 APP_VERSION = "5.0.0"
 APP_AUTHOR = "Kayra"
-GITHUB_REPO = "kayra/Lumina"
+GITHUB_REPO = "kayradivrik/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 CONFIG_FILE = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'Lumina_config.json')
 MUTEX_NAME = "Local\\LuminaControlCenter_SingleInstance_Mutex"
