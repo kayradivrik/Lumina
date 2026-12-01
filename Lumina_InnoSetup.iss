@@ -1,6 +1,6 @@
 ; Inno Setup Script for Lumina
 #define MyAppName "Lumina"
-#define MyAppVersion "3.3.0"
+#define MyAppVersion "4.0.0"
 #define MyAppPublisher "Kayra"
 #define MyAppURL "https://github.com"
 #define MyAppExeName "Lumina.exe"

@@ -1,41 +1,44 @@
-# Lumina ✦ Windows 11 Fluent Display, Audio & Legacy Dark Mode Center
+# Lumina ✦ Windows 11 Fluent Display & Audio Control Center
 
 ![Lumina Logo](logo.png)
 
-**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir ekran parlaklığı, sistem sesi, ses takviyesi (booster) ve eski uygulamalar için akıllı koyu mod merkezidir.**
+**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı (overlay) hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir çoklu monitör parlaklık, gece ışığı ve ses kontrol merkezidir.**
 
 ---
 
-## 🚀 Öne Çıkan Özellikler (v3.3.0 Release)
+## 🚀 Öne Çıkan Özellikler (v4.0 Production)
 
-### 1. 🌗 Dev-C++ & Eski Uygulamalar İçin Donanımsal Akıllı Koyu Mod
-- **Kör Edici Beyaz Ekranlara Son:** Dev-C++, eski Notepad, Delphi/WinForms araçları ve PDF okuyucular gibi koyu modu olmayan eski yazılımlar için GPU hızlandırmalı donanımsal renk dönüşüm matrisi (`magnification.dll`).
-- Beyaz editör tuvalini göz yormayan modern **koyu antrasit** renge, siyah kodları ise net okunur **açık renge** dönüştürür.
-- **DWM Koyu Başlık Çubuğu:** Dev-C++ dahil tüm açık pencerelerin başlık çubuğunu Windows 11 karanlık temasına çevirir (`DWMWA_USE_IMMERSIVE_DARK_MODE`).
-- **Tek Tuşla Geçiş:** İster arayüzdeki **`Dev-C++ Koyu Mod 🌗`** butonundan, ister **`Ctrl + Alt + D`** kısayoluyla anında açıp kapatabilirsiniz.
+### 1. 🖥️ Çoklu Monitör Donanımsal Parlaklık & Gece Işığı (Zero-Lag)
+- Win32 `EnumDisplayMonitors` + `gdi32.dll` (`SetDeviceGammaRamp`) ile bağlı **tüm monitörlerde** eşzamanlı donanımsal parlaklık (%20–%100) ve sıcak amber gece ışığı (%0–%50).
+- Sıfır ekran katmanı, sıfır FPS düşüşü.
+- **`Varsayılan`** butonuyla tüm monitörleri anında **1:1 lineer fabrika kalibrasyonuna (`i * 257`)** döndürür.
 
-### 2. ☀️ Donanımsal Ekran Parlaklığı (Zero-Lag)
-- Win32 `gdi32.dll` (`SetDeviceGammaRamp`) ile donanımsal gamma eğrisini ayarlar.
-- Ekran kartı gecikmesi, FPS düşüşü veya oyun içi karartma katmanı olmadan %20 - %100 arası saf donanımsal parlaklık.
+### 2. 🔊 Windows 11 Birebir Ses Barı & Akıllı Film/Boost Modu
+- Orijinal Windows 11 Hızlı Ayarlar ses çubuğu tasarımı (Canlı Cyan dolgu, gri ray, halo tutamaç).
+- **Canlı Senkronizasyon:** Klavye ses tuşlarından veya görev çubuğundan yapılan değişiklikleri anında yansıtır.
+- **⚡ Akıllı Film & Boost Modu:** Hem ana sesi hem de Windows Ses Karıştırıcısında (Volume Mixer) kısık veya sessiz kalmış tüm uygulama oturumlarını (Chrome, Firefox, VLC vb.) %100'e çıkarır. Kapatıldığında **tam olarak önceki ses ve parlaklık ayarlarınıza** geri döner.
+- **Tek Tıkla Sessiz:** Hoparlör simgesine tıklayarak veya kısayolla anında sessize alma (`Mute / Unmute`).
 
-### 3. 🔊 Windows 11 Birebir Ses Barı & Ses Booster (Film & Boost)
-- **Windows 11 Hızlı Ayarlar Tasarımı:** Orijinal Windows 11 ses çubuğunun birebir aynısı (Canlı Cyan dolgu, gri açık ray, halo tutamaç).
-- **Core Audio API Entegrasyonu:** %0 ile %100 arasında pürüzsüz sistem ana ses seviyesi kontrolü.
-- **⚡ Film & Boost Modu:** Düşük sesli eski filmler, YouTube videoları veya konferanslar için tek tıkla veya kısayolla hem sesi hem de parlaklığı %100'e kilitler.
-- **Tek Tıkla Sessiz:** Hoparlör simgesine tıklayarak anında sessiz moda geçiş (`Mute/Unmute`).
+### 3. 🌗 Gerçek Dev-C++ Koyu Tema Yöneticisi (VS Code / Obsidian)
+- Tüm ekranı bozan sahte renk ters çevirme yok!
+- Dev-C++'ın kendi yapılandırma dosyasını (`%APPDATA%\Dev-Cpp\devcpp.ini`) otomatik yedeğini (`devcpp.lumina.bak`) alarak **gerçek VS Code / Obsidian koyu temasına** çevirir ve istediğinizde orijinal temayı birebir geri yükler.
+- Dev-C++ açıkken ayarların ezilmesini önlemek için süreç kontrolü yapar ve açık eski Win32 pencerelerinin başlık çubuğunu Windows 11 karanlık temasına dönüştürür.
 
-### 4. ⟲ Tek Tıkla Fabrika Ayarlarına Döndürme
-- **`Varsayılan`** butonuna basıldığında donanım gamma tablosu doğrudan **1:1 lineer fabrika kalibrasyonuna (`i * 257`)** kilitlenir; parlaklık %100, gece ışığı %0 yapılır ve koyu mod sıfırlanır.
-
-### 5. ⌨️ Global Klavye Kısayolları & Windows 11 Fluent OSD
-- **`Ctrl + Alt + Yukarı Ok`** ➔ Parlaklığı artırır.
-- **`Ctrl + Alt + Aşağı Ok`** ➔ Parlaklığı kısar.
-- **`Ctrl + Alt + Sağ Ok`** ➔ Sesi artırır.
-- **`Ctrl + Alt + Sol Ok`** ➔ Sesi kısar.
-- **`Ctrl + Alt + D`** ➔ **Dev-C++ Akıllı Koyu Modunu** açar/kapatır.
-- **`Ctrl + Alt + B`** ➔ **Film & Ses Boost Modunu** açar/kapatır.
-- **`Ctrl + Alt + M`** ➔ Sesi anında kapatır / açar (`Mute`).
+### 4. ⌨️ Sıfır-CPU Global Klavye Kısayolları (`RegisterHotKey`) & Fluent OSD
+- Arka plan döngüsü (polling) yerine doğrudan olay tabanlı Win32 `RegisterHotKey` mimarisi (**%0 CPU**).
+- **`Ctrl + Alt + Yukarı / Aşağı Ok`** ➔ Ekran parlaklığını %5 artırır / kısar.
+- **`Ctrl + Alt + Sağ / Sol Ok`** ➔ Sistem sesini %5 artırır / kısar.
+- **`Ctrl + Alt + B`** ➔ Film & Boost modunu açar / kapatır.
+- **`Ctrl + Alt + M`** ➔ Sesi kapatır / açar (`Mute`).
 - **`Ctrl + Alt + N`** ➔ Gece Işığını açar / kapatır.
+- Kısayol değiştirici tuşu Ayarlar sekmesinden `Ctrl+Alt`, `Ctrl+Shift` veya `Alt+Shift` olarak anında değiştirilebilir.
+
+### 5. 🛡️ Production Altyapısı
+- **Tek Örnek (Single Instance) Koruması:** Win32 `Mutex` + `Event` ile ikinci kez açıldığında kopya oluşturmaz, mevcut Lumina panelini anında öne getirir.
+- **Akıllı Pil Tasarrufu & Gece Zamanlayıcısı:** Laptop pil moduna geçince otomatik %50 parlaklık ve 20:00–08:00 otomatik gece modu.
+- **Debounced Konfigürasyon & Bellek Kırpma (`EmptyWorkingSet`):** Slider sürüklerken gereksiz disk yazımı yapmaz; arka planda ~2–4 MB RAM tüketir.
+- **Profesyonel Kurulum & Kaldırıcı:** Eski çalışan sürümü otomatik kapatıp günceller, **Windows Ayarlar → Yüklü Uygulamalar** listesine kaydolur ve tek tıkla temiz kaldırma (`Uninstall.exe`) sunar.
+- **Çoklu Dil (TR / EN):** Arayüz ve sistem tepsisi menüsü anında Türkçe veya İngilizce'ye geçer.
 
 ---
 
@@ -43,8 +46,8 @@
 
 | Sürüm | Açıklama | Dosya |
 | :--- | :--- | :--- |
-| **Kurulum Sihirbazı (Önerilen)** | Masaüstü ve Başlat Menüsüne kısayol ekleyen tek tık kurulum paketi. | [`dist/Lumina_Setup.exe`](dist/Lumina_Setup.exe) |
-| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan `.exe`. | [`dist/Lumina.exe`](dist/Lumina.exe) |
+| **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve Windows Yüklü Uygulamalar entegrasyonlu kurulum & kaldırıcı paketi. | [`dist/Lumina_Setup.exe`](dist/Lumina_Setup.exe) |
+| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [`dist/Lumina.exe`](dist/Lumina.exe) |
 
 ---
 
@@ -58,10 +61,10 @@ pip install -r requirements.txt
 python lumina.py
 
 # 3. Bağımsız Portable EXE Derleyin
-python -m PyInstaller --noconsole --onefile --icon=app_icon.ico --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina lumina.py
+python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina lumina.py
 
-# 4. Kurulum Paketini (Setup EXE) Derleyin
-python -m PyInstaller --noconsole --onefile --icon=app_icon.ico --add-data "dist/Lumina.exe;." --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina_Setup installer.py
+# 4. Kurulum + Kaldırıcı Paketini (Setup EXE) Derleyin
+python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --add-data "dist/Lumina.exe;." --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina_Setup installer.py
 ```
 
 ---
