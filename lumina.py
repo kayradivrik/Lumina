@@ -42,7 +42,7 @@ except Exception:
     HAS_AUDIO = False
 
 APP_NAME = "Lumina"
-APP_VERSION = "5.0.0"
+APP_VERSION = "5.0.1"
 APP_AUTHOR = "Kayra"
 GITHUB_REPO = "kayradivrik/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -652,7 +652,7 @@ class Windows11Bar(tk.Canvas):
                  command=None, dpi_scale=1.0, **kwargs):
         self.dpi_scale = dpi_scale
         height = max(24, int(round(26 * dpi_scale)))
-        super().__init__(parent, height=height, bg=bg_color, bd=0,
+        super().__init__(parent, width=10, height=height, bg=bg_color, bd=0,
                          highlightthickness=0, cursor="hand2", **kwargs)
         self.min_val = min_val
         self.max_val = max_val
@@ -1295,6 +1295,12 @@ class LuminaApp:
                 fg='#fbbf24', bg=self.c_row, width=lbl_w
             ).pack(side='left', padx=(0, 4))
 
+            badge = tk.Label(
+                row, text=f"%{b_val}", font=("Segoe UI Variable Text", 8, "bold"),
+                fg=self.c_cyan, bg=self.c_row, width=5, anchor='e'
+            )
+            badge.pack(side='right')
+
             slider = Windows11Bar(
                 row, min_val=20, max_val=100, initial=b_val,
                 accent_color=self.c_cyan, bg_color=self.c_row,
@@ -1302,12 +1308,6 @@ class LuminaApp:
                 dpi_scale=self.dpi_scale
             )
             slider.pack(side='left', fill='x', expand=True)
-
-            badge = tk.Label(
-                row, text=f"%{b_val}", font=("Segoe UI Variable Text", 8, "bold"),
-                fg=self.c_cyan, bg=self.c_row, width=5, anchor='e'
-            )
-            badge.pack(side='right')
 
             self.monitor_widgets[dev] = (slider, badge)
 
@@ -1358,15 +1358,15 @@ class LuminaApp:
         self.icon_v_lbl.pack(side='left', padx=(0, 4))
         self.icon_v_lbl.bind("<Button-1>", lambda e: self.toggle_mute())
 
+        self.badge_v = tk.Label(row_v, text=f"%{self.current_volume}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_cyan, bg=self.c_row, width=5, anchor='e')
+        self.badge_v.pack(side='right')
+
         self.slider_v = Windows11Bar(
             row_v, min_val=0, max_val=100, initial=self.current_volume,
             accent_color=self.c_cyan, bg_color=self.c_row,
             command=self.on_volume_change, dpi_scale=self.dpi_scale
         )
         self.slider_v.pack(side='left', fill='x', expand=True)
-
-        self.badge_v = tk.Label(row_v, text=f"%{self.current_volume}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_cyan, bg=self.c_row, width=5, anchor='e')
-        self.badge_v.pack(side='right')
 
         # --- 3. GECE IŞIĞI BARI ---
         row_n = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
@@ -1375,15 +1375,15 @@ class LuminaApp:
         self.icon_n_lbl = tk.Label(row_n, text="🌙", font=("Segoe UI Emoji", 10), fg=self.c_amber, bg=self.c_row, width=2)
         self.icon_n_lbl.pack(side='left', padx=(0, 4))
 
+        self.badge_n = tk.Label(row_n, text=f"%{self.warm_tint}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_amber, bg=self.c_row, width=5, anchor='e')
+        self.badge_n.pack(side='right')
+
         self.slider_n = Windows11Bar(
             row_n, min_val=0, max_val=50, initial=self.warm_tint,
             accent_color='#f59e0b', bg_color=self.c_row,
             command=self.on_tint_change, dpi_scale=self.dpi_scale
         )
         self.slider_n.pack(side='left', fill='x', expand=True)
-
-        self.badge_n = tk.Label(row_n, text=f"%{self.warm_tint}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_amber, bg=self.c_row, width=5, anchor='e')
-        self.badge_n.pack(side='right')
 
         # Kısayol İpucu
         self.tip_lbl = tk.Label(

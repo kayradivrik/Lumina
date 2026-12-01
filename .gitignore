@@ -12,3 +12,6 @@ dist/
 # IDE
 .vscode/
 .idea/
+
+# Legacy local prototype
+parlaklik.py

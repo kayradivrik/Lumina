@@ -1,71 +1,86 @@
-# Lumina ✦ Windows 11 Fluent Display & Audio Control Center
+<div align="center">
 
-![Lumina Logo](logo.png)
+<img src="logo.png" alt="Lumina Logo" width="84" />
 
-**Lumina**, Windows 11 için geliştirilmiş; harici monitör butonlarına, DDC/CI protokolüne veya ekran katmanı (overlay) hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'si üzerinden çalışan **ultra hafif, donanımsal ve modern bir çoklu monitör parlaklık, gece ışığı ve ses kontrol merkezidir.**
+# Lumina
+
+**Windows 11 Fluent Multi-Monitor Brightness, Night Light & Audio Control Center**
+
+[![Release](https://img.shields.io/github/v/release/kayradivrik/Lumina?style=flat-square&color=00e5ff&label=Release)](https://github.com/kayradivrik/Lumina/releases/latest)
+[![Build & Release](https://img.shields.io/github/actions/workflow/status/kayradivrik/Lumina/release.yml?style=flat-square&label=Build)](https://github.com/kayradivrik/Lumina/actions)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078d4?style=flat-square&logo=windows11&logoColor=white)](https://github.com/kayradivrik/Lumina/releases/latest)
+[![Python](https://img.shields.io/badge/Python-3.13-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/github/license/kayradivrik/Lumina?style=flat-square&color=10b981)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/kayradivrik/Lumina/total?style=flat-square&color=6366f1)](https://github.com/kayradivrik/Lumina/releases)
+
+<br />
+
+<img src="assets/preview.png" alt="Lumina Windows 11 Fluent UI Preview" width="760" />
+
+<br />
+
+[**📥 İndir (Lumina Setup)**](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina_Setup.exe) · [**⚡ Portable EXE**](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina.exe) · [**📋 Sürüm Notları**](https://github.com/kayradivrik/Lumina/releases)
+
+</div>
 
 ---
 
-## 🚀 Öne Çıkan Özellikler (v5.0 Production)
+**Lumina**, harici monitör butonlarına, DDC/CI protokolüne veya performans düşüren ekran katmanı (overlay) hilelerine ihtiyaç duymadan doğrudan Windows Win32 API'leri (`gdi32.dll`, `dwmapi.dll`, `Core Audio`) üzerinden çalışan **ultra hafif, sıfır gecikmeli ve modern bir Windows 11 ekran & ses kontrol merkezidir.**
 
-### 1. 🖥️ Monitör Bazlı Bağımsız Parlaklık & Gece Işığı (Multi-Monitor)
-- **Tek Monitör:** Sade, kompakt tek parlaklık barı (`☀️`).
-- **2+ Monitör (Otomatik Hot-Plug Algılama):** İkinci veya üçüncü bir monitör bağlandığında arayüz otomatik genişleyerek her monitör için **bağımsız parlaklık çubuğu (`☀️1`, `☀️2`, ...)** sunar. Her ekranı diğerini etkilemeden ayrı ayrı kısabilir veya açabilirsiniz.
-- Win32 `EnumDisplayMonitors` + `gdi32.dll` (`SetDeviceGammaRamp`) ile sıfır ekran katmanı ve sıfır FPS düşüşü.
-- **`Varsayılan`** butonuyla tüm monitörleri anında **1:1 lineer fabrika kalibrasyonuna (`i * 257`)** döndürür.
+---
 
-### 2. 🔊 Windows 11 Birebir Ses Barı & Akıllı Film/Boost Modu
-- Orijinal Windows 11 Hızlı Ayarlar ses çubuğu tasarımı (Canlı Cyan dolgu, gri ray, halo tutamaç).
-- **Dinamik Ses Cihazı Algılama:** Bluetooth veya USB kulaklık takıldığında otomatik olarak yeni ses çıkışına geçer ve canlı senkronize kalır.
-- **⚡ Akıllı Film & Boost Modu:** Hem ana sesi hem de Windows Ses Karıştırıcısında (Volume Mixer) kısık/sessiz kalmış uygulama oturumlarını (Chrome, Firefox, VLC vb.) %100'e çıkarır. Kapatıldığında **tam olarak önceki monitör parlaklıkları ve ses ayarlarınıza** geri döner.
-- **Tek Tıkla Sessiz:** Hoparlör simgesine tıklayarak veya kısayolla anında sessize alma (`Mute / Unmute`).
+## ✨ Öne Çıkan Özellikler
 
-### 3. 🌗 Gerçek Dev-C++ Koyu Tema Yöneticisi (VS Code / Obsidian)
-- Tüm ekranı bozan sahte renk ters çevirme yok!
-- Dev-C++'ın kendi yapılandırma dosyasını (`%APPDATA%\Dev-Cpp\devcpp.ini`) otomatik yedeğini (`devcpp.lumina.bak`) alarak **gerçek VS Code / Obsidian koyu temasına** çevirir ve tek tıkla orijinal temayı geri yükler.
-- Dev-C++ açıkken ayarların ezilmesini önlemek için süreç kontrolü yapar ve açık eski Win32 pencerelerinin başlık çubuğunu Windows 11 karanlık temasına dönüştürür.
+| Özellik | Açıklama |
+| :--- | :--- |
+| 🖥️ **Monitör Bazlı Bağımsız Parlaklık** | Tek monitörde kompakt bar; 2+ monitör bağlandığında otomatik genişleyip her ekran için ayrı parlaklık çubuğu (`☀️1`, `☀️2`, ...) sunar. |
+| 🌙 **Donanımsal Gece Işığı** | GPU gamma eğrisinde mavi ışığı %0–%50 arası filtreler. Sıfır ekran katmanı, sıfır FPS kaybı. |
+| 🔊 **Windows 11 Ses Barı & Dinamik Cihaz** | Orijinal Windows 11 ses çubuğu tasarımı. Bluetooth / USB kulaklık takıldığında otomatik yeni çıkışa geçer. |
+| ⚡ **Akıllı Film & Boost Modu** | Hem ana sesi hem de Windows Ses Karıştırıcısında kısık kalmış tüm uygulama oturumlarını %100'e çıkarır; kapatınca önceki ayarlarınıza geri döner. |
+| 🌗 **Gerçek Dev-C++ Koyu Tema** | Sahte ekran ters çevirme yok! `devcpp.ini` dosyasının otomatik yedeğini alarak gerçek **VS Code / Obsidian** koyu teması uygular ve tek tıkla geri yükler. |
+| 🛡️ **Uyku / Oyun Gamma Koruyucu** | Uyku, `Win+L` kilit ekranı, UAC veya tam ekran oyun sonrası GPU sürücüsü ekranı sıfırlarsa 4 saniye içinde seçili parlaklığı otomatik geri yükler. |
+| ⌨️ **Sıfır-CPU Global Kısayollar** | Polling yerine olay tabanlı Win32 `RegisterHotKey` + şık Windows 11 Fluent OSD göstergesi (**%0 CPU**, **~2–4 MB RAM**). |
+| 🔍 **Per-Monitor High-DPI & Çoklu Dil** | %100–%200 Windows ölçeklemelerinde keskin arayüz; anlık **Türkçe / İngilizce** geçiş ve tek tıkla **Windows Yüklü Uygulamalar** kurulum/kaldırma desteği. |
 
-### 4. ⌨️ Sıfır-CPU Global Klavye Kısayolları (`RegisterHotKey`) & Fluent OSD
-- Arka plan döngüsü (polling) yerine olay tabanlı Win32 `RegisterHotKey` mimarisi (**%0 CPU**).
-- **`Ctrl + Alt + Yukarı / Aşağı Ok`** ➔ Ekran parlaklığını %5 artırır / kısar.
-- **`Ctrl + Alt + Sağ / Sol Ok`** ➔ Sistem sesini %5 artırır / kısar.
-- **`Ctrl + Alt + B`** ➔ Film & Boost modunu açar / kapatır.
-- **`Ctrl + Alt + M`** ➔ Sesi kapatır / açar (`Mute`).
-- **`Ctrl + Alt + N`** ➔ Gece Işığını açar / kapatır.
-- Kısayol değiştirici tuşu Ayarlar sekmesinden `Ctrl+Alt`, `Ctrl+Shift` veya `Alt+Shift` olarak anında değiştirilebilir.
+---
 
-### 5. 🛡️ Production Altyapısı & Otomatik CI/CD
-- **Tek Örnek (Single Instance) Koruması:** Win32 `Mutex` + `Event` ile ikinci kez açıldığında kopya oluşturmaz, mevcut Lumina panelini anında öne getirir.
-- **Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruyucu:** GPU sürücüsü ekran parlaklığını sıfırladığında 4 saniye içinde her monitörün kendi parlaklığını otomatik geri yükler.
-- **Per-Monitor High-DPI Desteği:** %100, %125, %150 ve %200 Windows 11 ölçeklemelerinde keskin yazı ve tam hizalama.
-- **Akıllı Başlangıç & Zamanlayıcı:** Elle açıldığında panel direkt açılır; Windows başlangıcında `--minimized` ile sessizce tepside başlar. Pil koruma modu ve manuel ayarları ezmeyen akıllı gece zamanlayıcısı (20:00–08:00).
-- **Profesyonel Kurulum & Kaldırıcı:** Eski çalışan sürümü otomatik kapatıp günceller, **Windows Ayarlar → Yüklü Uygulamalar** listesine kaydolur ve tek tıkla temiz kaldırma (`Uninstall.exe`) sunar.
-- **GitHub Actions Otomatik Build:** Her yeni sürüm etiketinde (`v*`) bulut üzerinde temiz derleme, `SHA256SUMS.txt` doğrulama kodu üretimi ve otomatik GitHub Release yayını.
+## ⌨️ Global Klavye Kısayolları
+
+> Değiştirici tuş kombinasyonu Ayarlar sekmesinden **`Ctrl + Alt`**, **`Ctrl + Shift`** veya **`Alt + Shift`** olarak değiştirilebilir.
+
+| Kısayol | İşlev |
+| :--- | :--- |
+| **`Ctrl + Alt + ↑ / ↓`** | Ekran parlaklığını %5 artırır / kısar |
+| **`Ctrl + Alt + → / ←`** | Sistem sesini %5 artırır / kısar |
+| **`Ctrl + Alt + B`** | Film & Ses Boost modunu açar / kapatır |
+| **`Ctrl + Alt + M`** | Sesi kapatır / açar (`Mute`) |
+| **`Ctrl + Alt + N`** | Gece Işığını (Mavi Işık Filtresi) açar / kapatır |
 
 ---
 
 ## 📥 Kurulum ve İndirme
 
-| Sürüm | Açıklama | Dosya |
+| Sürüm | Açıklama | İndir |
 | :--- | :--- | :--- |
-| **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve Windows Yüklü Uygulamalar entegrasyonlu kurulum & kaldırıcı paketi. | [`Lumina_Setup.exe`](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina_Setup.exe) |
-| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [`Lumina.exe`](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina.exe) |
+| **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve *Windows Ayarlar → Yüklü Uygulamalar* entegrasyonlu kurulum & kaldırıcı paketi. | [**`Lumina_Setup.exe`**](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina_Setup.exe) |
+| **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [**`Lumina.exe`**](https://github.com/kayradivrik/Lumina/releases/latest/download/Lumina.exe) |
+| **SHA-256 Doğrulama** | Resmi GitHub Actions derleme bütünlük özetleri. | [**`SHA256SUMS.txt`**](https://github.com/kayradivrik/Lumina/releases/latest/download/SHA256SUMS.txt) |
 
 > [!NOTE]
-> **Windows SmartScreen Uyarısı Hakkında:** Lumina tamamen ücretsiz ve açık kaynaklı bir proje olduğu için ücretli EV kod imzalama sertifikasıyla imzalanmamıştır. İndirilen `.exe` dosyasını ilk kez açarken Windows Defender SmartScreen *"Windows bilgisayarınızı korudu"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğiyle devam edebilirsiniz. Dilerseniz kaynak kodu inceleyip aşağıda anlatıldığı gibi kendi bilgisayarınızda 3 komutla derleyebilir veya GitHub Releases'taki `SHA256SUMS.txt` ile dosya bütünlüğünü doğrulayabilirsiniz.
+> **Windows SmartScreen Uyarısı Hakkında:** Lumina tamamen ücretsiz ve açık kaynaklı bir proje olduğu için ücretli EV kod imzalama sertifikasıyla imzalanmamıştır. İndirilen `.exe` dosyasını ilk kez açarken Windows Defender SmartScreen *"Windows bilgisayarınızı korudu"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğiyle devam edebilirsiniz. Dilerseniz kaynak kodu inceleyip aşağıda anlatıldığı gibi kendi bilgisayarınızda 3 komutla derleyebilir veya `SHA256SUMS.txt` ile dosya bütünlüğünü doğrulayabilirsiniz.
 
 ---
 
 ## 🛠️ Kaynak Koddan Çalıştırma ve Derleme
 
-```bash
+```powershell
 # 1. Gereksinimleri Yükleyin
 pip install -r requirements.txt
 
 # 2. Kaynak Koddan Çalıştırın
 python lumina.py
 
-# 3. Bağımsız Portable EXE Derleyin (Hafif + Sürüm Bilgili)
+# 3. Bağımsız Portable EXE Derleyin
 python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --version-file=version_info.txt --exclude-module numpy --exclude-module scipy --exclude-module matplotlib --exclude-module pandas --exclude-module unittest --exclude-module pydoc --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina lumina.py
 
 # 4. Kurulum + Kaldırıcı Paketini (Setup EXE) Derleyin
