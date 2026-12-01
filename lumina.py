@@ -9,6 +9,19 @@ import gc
 import winreg
 import urllib.request
 from ctypes import wintypes
+
+# --- High-DPI Farkındalığı (Tkinter başlatılmadan önce çağrılmalıdır) ---
+def enable_dpi_awareness():
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+enable_dpi_awareness()
+
 import tkinter as tk
 from tkinter import messagebox
 from PIL import Image, ImageTk
@@ -22,13 +35,14 @@ except Exception:
 
 # --- PyCAW Core Audio API ---
 try:
+    import comtypes
     from pycaw.pycaw import AudioUtilities
     HAS_AUDIO = True
 except Exception:
     HAS_AUDIO = False
 
 APP_NAME = "Lumina"
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.1.0"
 APP_AUTHOR = "Kayra"
 GITHUB_REPO = "kayra/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -195,11 +209,24 @@ gdi32.DeleteDC.argtypes = [wintypes.HDC]
 gdi32.DeleteDC.restype = wintypes.BOOL
 gdi32.SetDeviceGammaRamp.argtypes = [wintypes.HDC, ctypes.c_void_p]
 gdi32.SetDeviceGammaRamp.restype = wintypes.BOOL
+gdi32.GetDeviceGammaRamp.argtypes = [wintypes.HDC, ctypes.c_void_p]
+gdi32.GetDeviceGammaRamp.restype = wintypes.BOOL
 
 _reusable_ramp = RAMP()
+_check_ramp = RAMP()
 _MONITOR_ENUM_PROC = ctypes.WINFUNCTYPE(
     ctypes.c_bool, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(RECT), wintypes.LPARAM
 )
+
+def get_dpi_scale():
+    """Windows 11 sistem ölçek faktörünü döndürür (1.0 = %100, 1.25 = %125, 1.5 = %150)."""
+    try:
+        dpi = user32.GetDpiForSystem()
+        if dpi and dpi >= 96:
+            return dpi / 96.0
+    except Exception:
+        pass
+    return 1.0
 
 def get_monitor_devices():
     r"""Tüm bağlı monitörlerin Win32 cihaz adlarını (\\.\DISPLAY1, \\.\DISPLAY2, ...) döndürür."""
@@ -258,15 +285,38 @@ def apply_gamma(brightness_percent, warm_tint_percent=0):
     blue_factor = b_factor * (1.0 - warm_factor)
 
     for i in range(256):
-        r_val = int(i * 256 * red_factor)
-        g_val = int(i * 256 * green_factor)
-        b_val = int(i * 256 * blue_factor)
-
-        _reusable_ramp.Red[i] = min(65535, r_val)
-        _reusable_ramp.Green[i] = min(65535, g_val)
-        _reusable_ramp.Blue[i] = min(65535, b_val)
+        base = i * 257
+        _reusable_ramp.Red[i] = min(65535, int(base * red_factor))
+        _reusable_ramp.Green[i] = min(65535, int(base * green_factor))
+        _reusable_ramp.Blue[i] = min(65535, int(base * blue_factor))
 
     _apply_ramp_to_all_monitors(_reusable_ramp)
+
+def check_gamma_drifted(brightness_percent, warm_tint_percent):
+    """
+    Windows uyku, kilit ekranı (Win+L), UAC veya tam ekran oyun sonrası GPU sürücüsü
+    gamma tablosunu sıfırladıysa bunu algılar.
+    """
+    if brightness_percent >= 100 and warm_tint_percent <= 0:
+        return False
+    b_factor = max(0.20, min(1.0, brightness_percent / 100.0))
+    warm_factor = max(0.0, min(0.50, warm_tint_percent / 100.0))
+    expected_r = min(65535, int(128 * 257 * b_factor))
+    expected_b = min(65535, int(128 * 257 * b_factor * (1.0 - warm_factor)))
+
+    hdc = user32.GetDC(0)
+    if not hdc:
+        return False
+    try:
+        if gdi32.GetDeviceGammaRamp(hdc, ctypes.byref(_check_ramp)):
+            dr = abs(int(_check_ramp.Red[128]) - expected_r)
+            db = abs(int(_check_ramp.Blue[128]) - expected_b)
+            return dr > 300 or db > 300
+    except Exception:
+        pass
+    finally:
+        user32.ReleaseDC(0, hdc)
+    return False
 
 def trim_memory():
     try:
@@ -300,11 +350,12 @@ def is_startup_enabled():
         return False
 
 def set_startup(enabled):
+    """Windows başlangıcında sessizce tepside (--minimized) başlamak üzere kayıt ekler."""
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_RUN_KEY, 0, winreg.KEY_SET_VALUE)
         if enabled:
             exe_path = sys.executable if getattr(sys, 'frozen', False) else os.path.abspath(__file__)
-            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, f'"{exe_path}"')
+            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, f'"{exe_path}" --minimized')
         else:
             try:
                 winreg.DeleteValue(key, APP_NAME)
@@ -349,7 +400,6 @@ class DevCppThemeManager:
     """
     Dev-C++'ın kendi ayar dosyasını (%APPDATA%\\Dev-Cpp\\devcpp.ini) güvenli yedeğini alarak
     gerçek VS Code Dark+ / Obsidian koyu temasına çevirir veya orijinal haline geri yükler.
-    Diğer hiçbir uygulamaya veya masaüstüne dokunmaz.
     """
     DARK_SYNTAX = {
         "Assembler": "$00AADCDC, $001E1E1E, 0, 0, 0",
@@ -375,12 +425,12 @@ class DevCppThemeManager:
     }
 
     DARK_EDITOR = {
-        "HighColor": "2894892",    # #2C2C2C (aktif satır vurgusu)
-        "MarginColor": "3947580",  # #3C3C3C
+        "HighColor": "2894892",
+        "MarginColor": "3947580",
     }
 
     DARK_CODE_COMPLETION = {
-        "BackColor": "2434341",    # #252525
+        "BackColor": "2434341",
     }
 
     def __init__(self):
@@ -419,7 +469,6 @@ class DevCppThemeManager:
             return "running"
 
         try:
-            # İlk kez uygulanıyorsa orijinal devcpp.ini'nin tam yedeğini al
             if not os.path.exists(self.backup_path):
                 shutil.copy2(self.ini_path, self.backup_path)
 
@@ -428,16 +477,11 @@ class DevCppThemeManager:
 
             out_lines = []
             current_section = ""
-            seen_keys = {
-                "Editor.Syntax": set(),
-                "Editor": set(),
-                "CodeCompletion": set(),
-            }
+            seen_keys = {"Editor.Syntax": set()}
 
             for line in lines:
                 stripped = line.strip()
                 if stripped.startswith('[') and stripped.endswith(']'):
-                    # Önceki bölümde eksik kalan anahtarları ekle
                     if current_section == "Editor.Syntax":
                         for k, v in self.DARK_SYNTAX.items():
                             if k not in seen_keys["Editor.Syntax"]:
@@ -455,11 +499,9 @@ class DevCppThemeManager:
                         continue
                     elif current_section == "Editor" and key in self.DARK_EDITOR:
                         out_lines.append(f"{key}={self.DARK_EDITOR[key]}{eol}")
-                        seen_keys["Editor"].add(key)
                         continue
                     elif current_section == "CodeCompletion" and key in self.DARK_CODE_COMPLETION:
                         out_lines.append(f"{key}={self.DARK_CODE_COMPLETION[key]}{eol}")
-                        seen_keys["CodeCompletion"].add(key)
                         continue
 
                 out_lines.append(line)
@@ -486,76 +528,92 @@ class DevCppThemeManager:
             return "error"
 
 
-# --- Audio Controller (Core Audio API + Per-App Session Booster) ---
+# --- Audio Controller (Dinamik Cihaz Değişimi + Oturum Takviyesi) ---
 class AudioController:
+    """
+    Bluetooth kulaklık / USB hoparlör takıldığında veya varsayılan çıkış cihazı değiştiğinde
+    otomatik olarak yeni aktif ses cihazına geçer (1.2 sn TTL + anlık yenileme).
+    """
+    CACHE_TTL = 1.2
+
     def __init__(self):
         self.device = None
         self.vol_endpoint = None
+        self._last_refresh = 0.0
         self.saved_session_volumes = {}
-        self.init_audio()
+        if HAS_AUDIO:
+            try:
+                comtypes.CoInitialize()
+            except Exception:
+                pass
+        self._get_endpoint(force_refresh=True)
 
-    def init_audio(self):
+    def _get_endpoint(self, force_refresh=False):
         if not HAS_AUDIO:
-            return
-        try:
-            self.device = AudioUtilities.GetSpeakers()
-            if self.device:
-                self.vol_endpoint = self.device.EndpointVolume
-        except Exception:
-            self.vol_endpoint = None
+            return None
+        now = time.monotonic()
+        if force_refresh or self.vol_endpoint is None or (now - self._last_refresh) > self.CACHE_TTL:
+            try:
+                self.device = AudioUtilities.GetSpeakers()
+                self.vol_endpoint = self.device.EndpointVolume if self.device else None
+                self._last_refresh = now
+            except Exception:
+                self.vol_endpoint = None
+        return self.vol_endpoint
 
-    def get_volume(self):
-        try:
-            if not self.vol_endpoint:
-                self.init_audio()
-            if self.vol_endpoint:
-                scalar = self.vol_endpoint.GetMasterVolumeLevelScalar()
+    def get_volume(self, force_refresh=False):
+        for attempt in range(2):
+            ep = self._get_endpoint(force_refresh=(force_refresh or attempt == 1))
+            if not ep:
+                continue
+            try:
+                scalar = ep.GetMasterVolumeLevelScalar()
                 return int(round(scalar * 100))
-        except Exception:
-            pass
+            except Exception:
+                self.vol_endpoint = None
         return 50
 
-    def set_volume(self, percent):
-        try:
-            if not self.vol_endpoint:
-                self.init_audio()
-            if self.vol_endpoint:
+    def set_volume(self, percent, force_refresh=False):
+        for attempt in range(2):
+            ep = self._get_endpoint(force_refresh=(force_refresh or attempt == 1))
+            if not ep:
+                continue
+            try:
                 scalar = max(0.0, min(1.0, percent / 100.0))
-                self.vol_endpoint.SetMasterVolumeLevelScalar(scalar, None)
-                if percent > 0 and self.is_muted():
-                    self.vol_endpoint.SetMute(False, None)
+                ep.SetMasterVolumeLevelScalar(scalar, None)
+                if percent > 0 and ep.GetMute():
+                    ep.SetMute(False, None)
                 return True
-        except Exception:
-            pass
+            except Exception:
+                self.vol_endpoint = None
         return False
 
-    def is_muted(self):
-        try:
-            if not self.vol_endpoint:
-                self.init_audio()
-            if self.vol_endpoint:
-                return bool(self.vol_endpoint.GetMute())
-        except Exception:
-            pass
+    def is_muted(self, force_refresh=False):
+        for attempt in range(2):
+            ep = self._get_endpoint(force_refresh=(force_refresh or attempt == 1))
+            if not ep:
+                continue
+            try:
+                return bool(ep.GetMute())
+            except Exception:
+                self.vol_endpoint = None
         return False
 
     def toggle_mute(self):
-        try:
-            if not self.vol_endpoint:
-                self.init_audio()
-            if self.vol_endpoint:
-                muted = not self.is_muted()
-                self.vol_endpoint.SetMute(muted, None)
+        for attempt in range(2):
+            ep = self._get_endpoint(force_refresh=True)
+            if not ep:
+                continue
+            try:
+                muted = not bool(ep.GetMute())
+                ep.SetMute(muted, None)
                 return muted
-        except Exception:
-            pass
+            except Exception:
+                self.vol_endpoint = None
         return False
 
     def boost_all_sessions(self):
-        """
-        Windows Ses Karıştırıcısında (Volume Mixer) kısık veya sessiz kalmış tüm uygulama
-        oturumlarını (Chrome, Firefox, VLC vb.) %100'e çıkarır ve eski değerlerini hatırlar.
-        """
+        """Windows Ses Karıştırıcısındaki tüm kısık/sessiz uygulama oturumlarını %100'e çıkarır."""
         if not HAS_AUDIO:
             return
         self.saved_session_volumes.clear()
@@ -590,11 +648,13 @@ class AudioController:
             self.saved_session_volumes.clear()
 
 
-# --- Windows 11 Birebir Ses / Parlaklık Barı (Custom Canvas Slider) ---
+# --- Windows 11 Birebir Ses / Parlaklık Barı (DPI Uyumlu Canvas Slider) ---
 class Windows11Bar(tk.Canvas):
     def __init__(self, parent, min_val=0, max_val=100, initial=50,
                  accent_color='#00e5ff', bg_color='#25252e',
-                 command=None, height=26, **kwargs):
+                 command=None, dpi_scale=1.0, **kwargs):
+        self.dpi_scale = dpi_scale
+        height = max(24, int(round(26 * dpi_scale)))
         super().__init__(parent, height=height, bg=bg_color, bd=0,
                          highlightthickness=0, cursor="hand2", **kwargs)
         self.min_val = min_val
@@ -629,9 +689,10 @@ class Windows11Bar(tk.Canvas):
         if w < 24:
             return
 
-        pad_x = 10
+        s = self.dpi_scale
+        pad_x = max(10, int(round(10 * s)))
         cy = h // 2
-        track_h = 4
+        track_h = max(4, int(round(4 * s)))
         track_w = w - (2 * pad_x)
 
         ratio = (self.val - self.min_val) / max(1, (self.max_val - self.min_val))
@@ -645,17 +706,17 @@ class Windows11Bar(tk.Canvas):
         if thumb_x > pad_x:
             self.create_line(pad_x, cy, thumb_x, cy, fill=self.accent_color, width=track_h, capstyle='round')
 
-        # 3. Windows 11 Dairesel Tutamaç:
-        halo_r = 10 if (self.is_hovered or self.is_dragging) else 9
+        # 3. Windows 11 Dairesel Tutamaç (DPI ölçekli)
+        halo_r = int(round((10 if (self.is_hovered or self.is_dragging) else 9) * s))
         self.create_oval(thumb_x - halo_r, cy - halo_r, thumb_x + halo_r, cy + halo_r,
                          fill='#2e2e36', outline='#40404c' if (self.is_hovered or self.is_dragging) else '')
 
-        core_r = 6
+        core_r = int(round(6 * s))
         self.create_oval(thumb_x - core_r, cy - core_r, thumb_x + core_r, cy + core_r,
                          fill=self.accent_color, outline='')
 
     def _update_from_x(self, x):
-        pad_x = 10
+        pad_x = max(10, int(round(10 * self.dpi_scale)))
         track_w = self.winfo_width() - (2 * pad_x)
         if track_w <= 0:
             return
@@ -699,7 +760,7 @@ class Windows11Bar(tk.Canvas):
         return "break"
 
 
-# --- Windows 11 Pill Buton (Ön Ayarlar & İşlemler) ---
+# --- Windows 11 Pill Buton ---
 class FluentPill(tk.Frame):
     def __init__(self, parent, text, icon_str="", command=None,
                  bg='#23232b', hover_bg='#2e2e38', active_bg='#0078d4',
@@ -787,9 +848,10 @@ class FluentPill(tk.Frame):
             self.command()
 
 
-# --- Windows 11 Modern OSD ---
+# --- Windows 11 Modern OSD (DPI & Work-Area Uyumlu) ---
 class Windows11OSD:
-    def __init__(self, master):
+    def __init__(self, master, dpi_scale=1.0):
+        self.dpi_scale = dpi_scale
         self.window = tk.Toplevel(master)
         self.window.overrideredirect(True)
         self.window.attributes('-topmost', True)
@@ -797,14 +859,14 @@ class Windows11OSD:
         self.window.configure(bg='#1c1c22')
         self.window.withdraw()
 
-        self.width = 250
-        self.height = 50
+        self.width = int(round(256 * dpi_scale))
+        self.height = int(round(52 * dpi_scale))
         self.hide_timer = None
 
         border = tk.Frame(self.window, bg='#30303c', padx=1, pady=1)
         border.pack(fill='both', expand=True)
 
-        card = tk.Frame(border, bg='#1c1c22', padx=12, pady=6)
+        card = tk.Frame(border, bg='#1c1c22', padx=int(round(12 * dpi_scale)), pady=int(round(6 * dpi_scale)))
         card.pack(fill='both', expand=True)
 
         top_row = tk.Frame(card, bg='#1c1c22')
@@ -819,20 +881,20 @@ class Windows11OSD:
         self.val_lbl = tk.Label(top_row, text="%100", font=("Segoe UI Variable Text", 8, "bold"), fg='#00e5ff', bg='#1c1c22')
         self.val_lbl.pack(side='right')
 
-        self.bar_bg = tk.Frame(card, bg='#33333f', height=4)
+        bar_h = max(4, int(round(4 * dpi_scale)))
+        self.bar_bg = tk.Frame(card, bg='#33333f', height=bar_h)
         self.bar_bg.pack(fill='x', pady=(5, 0))
         self.bar_bg.pack_propagate(False)
 
-        self.bar_fill = tk.Frame(self.bar_bg, bg='#00e5ff', width=200, height=4)
+        self.bar_fill = tk.Frame(self.bar_bg, bg='#00e5ff', width=200, height=bar_h)
         self.bar_fill.place(x=0, y=0, relheight=1.0)
 
         apply_fluent_window_style(self.window)
 
     def show(self, text, val_percent, icon="☀️", bar_color="#00e5ff"):
-        sw = self.window.winfo_screenwidth()
-        sh = self.window.winfo_screenheight()
-        x = (sw - self.width) // 2
-        y = sh - self.height - 70
+        left, _, right, bottom = get_work_area()
+        x = left + ((right - left - self.width) // 2)
+        y = bottom - self.height - int(round(36 * self.dpi_scale))
 
         self.window.geometry(f"{self.width}x{self.height}+{x}+{y}")
         self.text_lbl.config(text=text)
@@ -862,7 +924,6 @@ class Win32HotkeyManager:
     MOD_SHIFT = 0x0004
     MOD_NOREPEAT = 0x4000
 
-    # Hotkey IDs
     HK_BRIGHT_UP = 1
     HK_BRIGHT_DOWN = 2
     HK_VOL_UP = 3
@@ -909,13 +970,13 @@ class Win32HotkeyManager:
         self._unregister_all()
         base_mod = self._get_mod_flags()
         bindings = [
-            (self.HK_BRIGHT_UP, base_mod, 0x26),                            # Up
-            (self.HK_BRIGHT_DOWN, base_mod, 0x28),                          # Down
-            (self.HK_VOL_UP, base_mod, 0x27),                               # Right
-            (self.HK_VOL_DOWN, base_mod, 0x25),                             # Left
-            (self.HK_BOOST, base_mod | self.MOD_NOREPEAT, 0x42),            # B
-            (self.HK_MUTE, base_mod | self.MOD_NOREPEAT, 0x4D),             # M
-            (self.HK_NIGHT, base_mod | self.MOD_NOREPEAT, 0x4E),            # N
+            (self.HK_BRIGHT_UP, base_mod, 0x26),
+            (self.HK_BRIGHT_DOWN, base_mod, 0x28),
+            (self.HK_VOL_UP, base_mod, 0x27),
+            (self.HK_VOL_DOWN, base_mod, 0x25),
+            (self.HK_BOOST, base_mod | self.MOD_NOREPEAT, 0x42),
+            (self.HK_MUTE, base_mod | self.MOD_NOREPEAT, 0x4D),
+            (self.HK_NIGHT, base_mod | self.MOD_NOREPEAT, 0x4E),
         ]
         for hk_id, mod_flags, vk in bindings:
             if user32.RegisterHotKey(None, hk_id, mod_flags, vk):
@@ -923,7 +984,6 @@ class Win32HotkeyManager:
 
     def _run(self):
         self.thread_id = kernel32.GetCurrentThreadId()
-        # Ensure message queue exists
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
         self._register_all()
@@ -939,12 +999,15 @@ class Win32HotkeyManager:
         self._unregister_all()
 
 
-# --- Lumina v4.0 Production Ana Uygulama ---
+# --- Lumina v4.1 Production Ana Uygulama ---
 class LuminaApp:
-    def __init__(self, root, wakeup_event=None):
+    def __init__(self, root, wakeup_event=None, start_minimized=False):
         self.root = root
         self.wakeup_event = wakeup_event
+        self.dpi_scale = get_dpi_scale()
         self.is_visible = False
+        self._last_hide_time = 0.0
+        self._last_schedule_state = None
         self.current_brightness = 100
         self.warm_tint = 0
         self.active_tab = "display"
@@ -952,7 +1015,7 @@ class LuminaApp:
 
         # Audio & Dev-C++ Theme Controllers
         self.audio = AudioController()
-        self.current_volume = self.audio.get_volume()
+        self.current_volume = self.audio.get_volume(force_refresh=True)
         self.devcpp_theme = DevCppThemeManager()
 
         # Boost öncesi durum belleği
@@ -989,8 +1052,9 @@ class LuminaApp:
             except Exception:
                 pass
 
-        self.width = 340
-        self.height = 345
+        # DPI ölçekli pencere boyutu (%100/%125/%150/%200 uyumlu)
+        self.width = int(round(344 * self.dpi_scale))
+        self.height = int(round(348 * self.dpi_scale))
 
         self.load_config()
         self.load_icons()
@@ -999,7 +1063,7 @@ class LuminaApp:
 
         apply_fluent_window_style(self.root)
 
-        self.osd = Windows11OSD(self.root)
+        self.osd = Windows11OSD(self.root, dpi_scale=self.dpi_scale)
         self.root.withdraw()
 
         self.setup_tray()
@@ -1011,15 +1075,21 @@ class LuminaApp:
         )
         self.hotkey_mgr.start()
 
-        # Tek örnek uyandırma dinleyicisi (ikinci kez açılınca mevcut pencereyi açar)
+        # Tek örnek uyandırma dinleyicisi
         if self.wakeup_event:
             threading.Thread(target=self._wakeup_listener_thread, daemon=True).start()
 
+        # Arka plan kontrolleri: uyku/oyun sonrası gamma koruması (4 sn) + batarya/zamanlayıcı (30 sn)
+        self.root.after(4000, self.gamma_watchdog)
         self.root.after(3000, self.background_checks)
         self.root.after(500, trim_memory)
 
         if self.dark_titlebars_enabled:
             self.root.after(1000, apply_dark_titlebars_to_legacy_windows)
+
+        # Elle açıldıysa (--minimized yoksa) paneli hemen göster
+        if not start_minimized:
+            self.root.after(120, self.show_popup)
 
     def _wakeup_listener_thread(self):
         INFINITE = 0xFFFFFFFF
@@ -1061,7 +1131,7 @@ class LuminaApp:
             pass
 
     def schedule_save_config(self):
-        """Disk yazımlarını 400ms gecikmeyle birleştirir (slider sürüklerken SSD'yi yormaz)."""
+        """Disk yazımlarını 400ms gecikmeyle birleştirir."""
         if self._save_timer:
             try:
                 self.root.after_cancel(self._save_timer)
@@ -1089,9 +1159,10 @@ class LuminaApp:
 
     def load_icons(self):
         logo_path = get_resource_path("logo.png")
+        sz = max(18, int(round(18 * self.dpi_scale)))
         if os.path.exists(logo_path):
             try:
-                im = Image.open(logo_path).resize((18, 18), Image.Resampling.LANCZOS)
+                im = Image.open(logo_path).resize((sz, sz), Image.Resampling.LANCZOS)
                 self.logo_img = ImageTk.PhotoImage(im)
             except Exception:
                 self.logo_img = None
@@ -1099,10 +1170,11 @@ class LuminaApp:
             self.logo_img = None
 
     def setup_ui(self):
+        pad = int(round(12 * self.dpi_scale))
         self.outer_border = tk.Frame(self.root, bg=self.c_border, padx=1, pady=1)
         self.outer_border.pack(fill='both', expand=True)
 
-        self.main_container = tk.Frame(self.outer_border, bg=self.c_bg, padx=12, pady=10)
+        self.main_container = tk.Frame(self.outer_border, bg=self.c_bg, padx=pad, pady=int(round(10 * self.dpi_scale)))
         self.main_container.pack(fill='both', expand=True)
 
         # 1. Başlık ve Sekmeler
@@ -1150,7 +1222,7 @@ class LuminaApp:
         self.build_settings_tab()
         self.switch_tab("display")
 
-        # 3. Alt Eylem Çubuğu (Varsayılan & Çıkış)
+        # 3. Alt Eylem Çubuğu
         bottom_bar = tk.Frame(self.main_container, bg=self.c_bg)
         bottom_bar.pack(side='bottom', fill='x', pady=(4, 0))
 
@@ -1180,7 +1252,6 @@ class LuminaApp:
     def build_display_tab(self):
         self.frame_display = tk.Frame(self.content_frame, bg=self.c_bg)
 
-        # 2 Satırlı Hızlı Eylem Paneli
         p_row1 = tk.Frame(self.frame_display, bg=self.c_bg)
         p_row1.pack(fill='x', pady=(0, 2))
 
@@ -1222,7 +1293,7 @@ class LuminaApp:
         self.slider_b = Windows11Bar(
             row_b, min_val=20, max_val=100, initial=self.current_brightness,
             accent_color=self.c_cyan, bg_color=self.c_row,
-            command=self.on_slider_change
+            command=self.on_slider_change, dpi_scale=self.dpi_scale
         )
         self.slider_b.pack(side='left', fill='x', expand=True)
 
@@ -1240,7 +1311,7 @@ class LuminaApp:
         self.slider_v = Windows11Bar(
             row_v, min_val=0, max_val=100, initial=self.current_volume,
             accent_color=self.c_cyan, bg_color=self.c_row,
-            command=self.on_volume_change
+            command=self.on_volume_change, dpi_scale=self.dpi_scale
         )
         self.slider_v.pack(side='left', fill='x', expand=True)
 
@@ -1257,7 +1328,7 @@ class LuminaApp:
         self.slider_n = Windows11Bar(
             row_n, min_val=0, max_val=50, initial=self.warm_tint,
             accent_color='#f59e0b', bg_color=self.c_row,
-            command=self.on_tint_change
+            command=self.on_tint_change, dpi_scale=self.dpi_scale
         )
         self.slider_n.pack(side='left', fill='x', expand=True)
 
@@ -1269,7 +1340,7 @@ class LuminaApp:
             self.frame_display,
             text=self.t("hotkey_hint").format(mod=self.get_mod_display_name()),
             font=("Segoe UI", 7), fg='#64748b', bg=self.c_bg,
-            wraplength=310, justify='center'
+            wraplength=int(round(314 * self.dpi_scale)), justify='center'
         )
         self.tip_lbl.pack(pady=(4, 0))
 
@@ -1456,7 +1527,6 @@ class LuminaApp:
         self.root.bind("<Escape>", lambda e: self.hide_popup())
 
     def _on_focus_out(self, event):
-        # Messagebox açıkken kendi kendine kapanmayı önle
         if getattr(self, '_dialog_open', False):
             return
         self.hide_popup()
@@ -1482,10 +1552,10 @@ class LuminaApp:
         apply_gamma(self.current_brightness, self.warm_tint)
         self.schedule_save_config()
 
-    def sync_audio_ui(self):
-        """Sistem sesini ve sessiz durumunu Windows Core Audio'dan canlı senkronize eder."""
-        vol = self.audio.get_volume()
-        muted = self.audio.is_muted()
+    def sync_audio_ui(self, force_refresh=True):
+        """Sistem sesini (yeni kulaklık / Bluetooth cihazı dahil) canlı senkronize eder."""
+        vol = self.audio.get_volume(force_refresh=force_refresh)
+        muted = self.audio.is_muted(force_refresh=False)
         self.current_volume = vol
         self.slider_v.set(vol)
         if muted:
@@ -1502,7 +1572,7 @@ class LuminaApp:
             self.icon_v_lbl.config(text="🔇", fg='#f87171')
             self.osd.show(self.t("osd_mute"), 0, icon="🔇", bar_color="#ef4444")
         else:
-            vol = self.audio.get_volume()
+            vol = self.audio.get_volume(force_refresh=False)
             self.current_volume = vol
             self.badge_v.config(text=f"%{vol}", fg=self.c_cyan)
             self.icon_v_lbl.config(text="🔊", fg=self.c_cyan)
@@ -1519,7 +1589,6 @@ class LuminaApp:
         result = self.devcpp_theme.restore_original_theme() if currently_dark else self.devcpp_theme.apply_dark_theme()
 
         if result == "running":
-            # Açık pencerelerin başlık çubuğunu koyulaştır ama kullanıcıyı uyar
             apply_dark_titlebars_to_legacy_windows()
             self._dialog_open = True
             try:
@@ -1553,18 +1622,12 @@ class LuminaApp:
         self.p_boost.set_active(preset_name == "boost")
 
     def apply_boost_mode(self):
-        """
-        Film & Ses Boost Modu:
-        - Açıldığında mevcut parlaklık, gece ışığı, ana ses ve tüm uygulama oturum seslerini hafızaya alır.
-        - Ana sesi + Windows Ses Karıştırıcısındaki tüm kısık uygulama oturumlarını %100'e çıkarır.
-        - Kapatıldığında tam olarak önceki ayarlarınıza geri döner.
-        """
         if not self.boost_active:
             self._pre_boost_state = (
                 self.current_brightness,
                 self.warm_tint,
-                self.audio.get_volume(),
-                self.audio.is_muted(),
+                self.audio.get_volume(force_refresh=True),
+                self.audio.is_muted(force_refresh=False),
             )
             self.boost_active = True
             self.audio.boost_all_sessions()
@@ -1578,14 +1641,13 @@ class LuminaApp:
                 self.set_preset(prev_b, prev_t, prev_v, None)
                 if prev_m and not self.audio.is_muted():
                     self.audio.toggle_mute()
-                    self.sync_audio_ui()
+                    self.sync_audio_ui(force_refresh=False)
                 self._pre_boost_state = None
             else:
                 self.p_boost.set_active(False)
             self.osd.show(self.t("osd_boost_off"), self.current_volume, icon="🔊", bar_color="#10b981")
 
     def reset_all(self):
-        """Tüm monitörleri 1:1 fabrika lineer kalibrasyonuna döndürür ve boost'u kapatır."""
         if self.boost_active:
             self.boost_active = False
             self.audio.restore_sessions()
@@ -1602,9 +1664,9 @@ class LuminaApp:
         self.slider_n.set(0)
         self.badge_n.config(text="%0")
 
-        if self.audio.is_muted():
+        if self.audio.is_muted(force_refresh=True):
             self.audio.toggle_mute()
-        self.sync_audio_ui()
+        self.sync_audio_ui(force_refresh=False)
 
         self.p_cinema.set_active(False)
         self.p_office.set_active(False)
@@ -1618,6 +1680,7 @@ class LuminaApp:
 
     def toggle_schedule(self):
         self.schedule_enabled = self.sched_var.get()
+        self._last_schedule_state = None
         self.save_config()
 
     def toggle_battery(self):
@@ -1655,10 +1718,10 @@ class LuminaApp:
         elif hk_id == Win32HotkeyManager.HK_BRIGHT_DOWN:
             self.apply_hotkey_brightness(max(20, self.current_brightness - 5))
         elif hk_id == Win32HotkeyManager.HK_VOL_UP:
-            cur_v = self.audio.get_volume()
+            cur_v = self.audio.get_volume(force_refresh=True)
             self.apply_hotkey_volume(min(100, cur_v + 5))
         elif hk_id == Win32HotkeyManager.HK_VOL_DOWN:
-            cur_v = self.audio.get_volume()
+            cur_v = self.audio.get_volume(force_refresh=True)
             self.apply_hotkey_volume(max(0, cur_v - 5))
         elif hk_id == Win32HotkeyManager.HK_BOOST:
             self.apply_boost_mode()
@@ -1684,7 +1747,16 @@ class LuminaApp:
         txt = self.t("osd_night_on") if val > 0 else self.t("osd_night_off")
         self.osd.show(txt, val, icon="🌙", bar_color="#fbbf24")
 
-    # --- Arka Plan Otomasyon & Batarya ---
+    # --- Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruyucu (4 sn) ---
+    def gamma_watchdog(self):
+        try:
+            if check_gamma_drifted(self.current_brightness, self.warm_tint):
+                apply_gamma(self.current_brightness, self.warm_tint)
+        except Exception:
+            pass
+        self.root.after(4000, self.gamma_watchdog)
+
+    # --- Arka Plan Otomasyon & Batarya (30 sn) ---
     def background_checks(self):
         try:
             if self.battery_saver_enabled:
@@ -1698,34 +1770,43 @@ class LuminaApp:
 
             if self.schedule_enabled:
                 cur_hour = time.localtime().tm_hour
-                is_night = (cur_hour >= 20 or cur_hour < 8)
-                if is_night and self.warm_tint == 0:
-                    self.slider_b.set(40)
-                    self.on_slider_change(40)
-                    self.slider_n.set(25)
-                    self.on_tint_change(25)
-                elif not is_night and self.warm_tint > 0:
-                    self.slider_b.set(100)
-                    self.on_slider_change(100)
-                    self.slider_n.set(0)
-                    self.on_tint_change(0)
+                cur_state = "night" if (cur_hour >= 20 or cur_hour < 8) else "day"
+                if cur_state != self._last_schedule_state:
+                    self._last_schedule_state = cur_state
+                    if cur_state == "night":
+                        self.slider_b.set(40)
+                        self.on_slider_change(40)
+                        self.slider_n.set(25)
+                        self.on_tint_change(25)
+                    else:
+                        self.slider_b.set(100)
+                        self.on_slider_change(100)
+                        self.slider_n.set(0)
+                        self.on_tint_change(0)
         except Exception:
             pass
 
         self.root.after(30000, self.background_checks)
 
     def show_popup(self):
-        # Açılırken sistem sesini ve Dev-C++ koyu tema durumunu canlı senkronize et
-        self.sync_audio_ui()
+        # Aktif ses cihazını (kulaklık/Bluetooth değiştiyse) ve Dev-C++ durumunu tazele
+        self.sync_audio_ui(force_refresh=True)
         self.p_dark.set_active(self.devcpp_theme.is_dark_applied())
 
         _, _, right, bottom = get_work_area()
-        x = right - self.width - 12
-        y = bottom - self.height - 12
+        margin = int(round(12 * self.dpi_scale))
+        x = right - self.width - margin
+        y = bottom - self.height - margin
 
         self.root.geometry(f"{self.width}x{self.height}+{x}+{y}")
         self.root.deiconify()
         self.root.lift()
+        try:
+            hwnd = user32.GetAncestor(self.root.winfo_id(), 3)
+            if hwnd:
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
         self.root.focus_force()
         self.is_visible = True
 
@@ -1733,12 +1814,16 @@ class LuminaApp:
         if self.is_visible:
             self.root.withdraw()
             self.is_visible = False
+            self._last_hide_time = time.monotonic()
             self.root.after(100, trim_memory)
 
     def toggle_popup(self):
         if self.is_visible:
             self.hide_popup()
         else:
+            # Tray ikonuna tıklandığında FocusOut + toggle yarışını engelle
+            if (time.monotonic() - self._last_hide_time) < 0.25:
+                return
             self.show_popup()
 
     def _build_tray_menu(self):
@@ -1804,8 +1889,9 @@ def main():
     if not h_mutex:
         sys.exit(0)
 
+    start_minimized = ("--minimized" in sys.argv)
     root = tk.Tk()
-    app = LuminaApp(root, wakeup_event=h_event)
+    app = LuminaApp(root, wakeup_event=h_event, start_minimized=start_minimized)
     apply_gamma(app.current_brightness, app.warm_tint)
     try:
         root.mainloop()

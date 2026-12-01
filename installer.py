@@ -5,12 +5,22 @@ import shutil
 import ctypes
 import winreg
 import subprocess
+
+# High-DPI awareness before Tk initialization
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import Image, ImageTk
 
 APP_NAME = "Lumina"
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.1.0"
 APP_PUBLISHER = "Kayra"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumina"
@@ -83,14 +93,17 @@ def create_shortcut(target_exe, shortcut_path, icon_path=None, description="Lumi
         return True
     except Exception:
         try:
+            def _ps_esc(s):
+                return (s or "").replace("'", "''")
+
             ps_script = f"""
             $WshShell = New-Object -comObject WScript.Shell
-            $Shortcut = $WshShell.CreateShortcut('{shortcut_path}')
-            $Shortcut.TargetPath = '{target_exe}'
-            $Shortcut.WorkingDirectory = '{os.path.dirname(target_exe)}'
-            $Shortcut.Description = '{description}'
-            if ('{icon_path}' -ne '' -and (Test-Path '{icon_path}')) {{
-                $Shortcut.IconLocation = '{icon_path},0'
+            $Shortcut = $WshShell.CreateShortcut('{_ps_esc(shortcut_path)}')
+            $Shortcut.TargetPath = '{_ps_esc(target_exe)}'
+            $Shortcut.WorkingDirectory = '{_ps_esc(os.path.dirname(target_exe))}'
+            $Shortcut.Description = '{_ps_esc(description)}'
+            if ('{_ps_esc(icon_path)}' -ne '' -and (Test-Path '{_ps_esc(icon_path)}')) {{
+                $Shortcut.IconLocation = '{_ps_esc(icon_path)},0'
             }}
             $Shortcut.Save()
             """
@@ -202,8 +215,15 @@ def run_uninstall(silent=False):
 class LuminaInstaller:
     def __init__(self, root):
         self.root = root
+        try:
+            dpi = ctypes.windll.user32.GetDpiForSystem()
+            self.dpi_scale = (dpi / 96.0) if (dpi and dpi >= 96) else 1.0
+        except Exception:
+            self.dpi_scale = 1.0
+        self.win_w = int(round(480 * self.dpi_scale))
+        self.win_h = int(round(435 * self.dpi_scale))
         self.root.title(f"{APP_NAME} v{APP_VERSION} - Kurulum Sihirbazı")
-        self.root.geometry("480x430")
+        self.root.geometry(f"{self.win_w}x{self.win_h}")
         self.root.resizable(False, False)
         self.root.configure(bg='#1a1a20')
 
@@ -222,7 +242,7 @@ class LuminaInstaller:
 
     def center_window(self):
         self.root.update_idletasks()
-        w, h = 480, 430
+        w, h = self.win_w, self.win_h
         x = (self.root.winfo_screenwidth() // 2) - (w // 2)
         y = (self.root.winfo_screenheight() // 2) - (h // 2)
         self.root.geometry(f"{w}x{h}+{x}+{y}")

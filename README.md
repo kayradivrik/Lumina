@@ -6,7 +6,7 @@
 
 ---
 
-## 🚀 Öne Çıkan Özellikler (v4.0 Production)
+## 🚀 Öne Çıkan Özellikler (v4.1 Production)
 
 ### 1. 🖥️ Çoklu Monitör Donanımsal Parlaklık & Gece Işığı (Zero-Lag)
 - Win32 `EnumDisplayMonitors` + `gdi32.dll` (`SetDeviceGammaRamp`) ile bağlı **tüm monitörlerde** eşzamanlı donanımsal parlaklık (%20–%100) ve sıcak amber gece ışığı (%0–%50).
@@ -35,7 +35,11 @@
 
 ### 5. 🛡️ Production Altyapısı
 - **Tek Örnek (Single Instance) Koruması:** Win32 `Mutex` + `Event` ile ikinci kez açıldığında kopya oluşturmaz, mevcut Lumina panelini anında öne getirir.
-- **Akıllı Pil Tasarrufu & Gece Zamanlayıcısı:** Laptop pil moduna geçince otomatik %50 parlaklık ve 20:00–08:00 otomatik gece modu.
+- **Dinamik Ses Cihazı Algılama:** Bluetooth veya USB kulaklık takıldığında varsayılan ses çıkışına otomatik geçiş yapar.
+- **Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruması:** GPU sürücüsü ekran parlaklığını sıfırladığında 4 saniye içinde seçili parlaklık ve gece ışığını otomatik geri yükler.
+- **Per-Monitor High-DPI Desteği:** %100, %125, %150 ve %200 Windows 11 ölçeklemelerinde net yazı ve kusursuz hizalama.
+- **Akıllı Başlangıç:** Elle açıldığında panel direkt açılır; Windows başlangıcında `--minimized` ile sessizce sistem tepsisinde başlar.
+- **Akıllı Pil Tasarrufu & Gece Zamanlayıcısı:** Laptop pil moduna geçince otomatik %50 parlaklık ve 20:00–08:00 otomatik gece modu (manuel değişiklikleri ezmez).
 - **Debounced Konfigürasyon & Bellek Kırpma (`EmptyWorkingSet`):** Slider sürüklerken gereksiz disk yazımı yapmaz; arka planda ~2–4 MB RAM tüketir.
 - **Profesyonel Kurulum & Kaldırıcı:** Eski çalışan sürümü otomatik kapatıp günceller, **Windows Ayarlar → Yüklü Uygulamalar** listesine kaydolur ve tek tıkla temiz kaldırma (`Uninstall.exe`) sunar.
 - **Çoklu Dil (TR / EN):** Arayüz ve sistem tepsisi menüsü anında Türkçe veya İngilizce'ye geçer.
@@ -60,11 +64,11 @@ pip install -r requirements.txt
 # 2. Kaynak Koddan Çalıştırın
 python lumina.py
 
-# 3. Bağımsız Portable EXE Derleyin
-python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina lumina.py
+# 3. Bağımsız Portable EXE Derleyin (Hafif + Sürüm Bilgili)
+python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --version-file=version_info.txt --exclude-module numpy --exclude-module scipy --exclude-module matplotlib --exclude-module pandas --exclude-module unittest --exclude-module pydoc --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina lumina.py
 
 # 4. Kurulum + Kaldırıcı Paketini (Setup EXE) Derleyin
-python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --add-data "dist/Lumina.exe;." --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina_Setup installer.py
+python -m PyInstaller --noconsole --onefile --clean --icon=app_icon.ico --version-file=version_info_setup.txt --exclude-module numpy --exclude-module scipy --exclude-module matplotlib --exclude-module pandas --exclude-module unittest --exclude-module pydoc --add-data "dist/Lumina.exe;." --add-data "app_icon.ico;." --add-data "logo.png;." -n Lumina_Setup installer.py
 ```
 
 ---
