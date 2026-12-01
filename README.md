@@ -6,26 +6,27 @@
 
 ---
 
-## 🚀 Öne Çıkan Özellikler (v4.1 Production)
+## 🚀 Öne Çıkan Özellikler (v5.0 Production)
 
-### 1. 🖥️ Çoklu Monitör Donanımsal Parlaklık & Gece Işığı (Zero-Lag)
-- Win32 `EnumDisplayMonitors` + `gdi32.dll` (`SetDeviceGammaRamp`) ile bağlı **tüm monitörlerde** eşzamanlı donanımsal parlaklık (%20–%100) ve sıcak amber gece ışığı (%0–%50).
-- Sıfır ekran katmanı, sıfır FPS düşüşü.
+### 1. 🖥️ Monitör Bazlı Bağımsız Parlaklık & Gece Işığı (Multi-Monitor)
+- **Tek Monitör:** Sade, kompakt tek parlaklık barı (`☀️`).
+- **2+ Monitör (Otomatik Hot-Plug Algılama):** İkinci veya üçüncü bir monitör bağlandığında arayüz otomatik genişleyerek her monitör için **bağımsız parlaklık çubuğu (`☀️1`, `☀️2`, ...)** sunar. Her ekranı diğerini etkilemeden ayrı ayrı kısabilir veya açabilirsiniz.
+- Win32 `EnumDisplayMonitors` + `gdi32.dll` (`SetDeviceGammaRamp`) ile sıfır ekran katmanı ve sıfır FPS düşüşü.
 - **`Varsayılan`** butonuyla tüm monitörleri anında **1:1 lineer fabrika kalibrasyonuna (`i * 257`)** döndürür.
 
 ### 2. 🔊 Windows 11 Birebir Ses Barı & Akıllı Film/Boost Modu
 - Orijinal Windows 11 Hızlı Ayarlar ses çubuğu tasarımı (Canlı Cyan dolgu, gri ray, halo tutamaç).
-- **Canlı Senkronizasyon:** Klavye ses tuşlarından veya görev çubuğundan yapılan değişiklikleri anında yansıtır.
-- **⚡ Akıllı Film & Boost Modu:** Hem ana sesi hem de Windows Ses Karıştırıcısında (Volume Mixer) kısık veya sessiz kalmış tüm uygulama oturumlarını (Chrome, Firefox, VLC vb.) %100'e çıkarır. Kapatıldığında **tam olarak önceki ses ve parlaklık ayarlarınıza** geri döner.
+- **Dinamik Ses Cihazı Algılama:** Bluetooth veya USB kulaklık takıldığında otomatik olarak yeni ses çıkışına geçer ve canlı senkronize kalır.
+- **⚡ Akıllı Film & Boost Modu:** Hem ana sesi hem de Windows Ses Karıştırıcısında (Volume Mixer) kısık/sessiz kalmış uygulama oturumlarını (Chrome, Firefox, VLC vb.) %100'e çıkarır. Kapatıldığında **tam olarak önceki monitör parlaklıkları ve ses ayarlarınıza** geri döner.
 - **Tek Tıkla Sessiz:** Hoparlör simgesine tıklayarak veya kısayolla anında sessize alma (`Mute / Unmute`).
 
 ### 3. 🌗 Gerçek Dev-C++ Koyu Tema Yöneticisi (VS Code / Obsidian)
 - Tüm ekranı bozan sahte renk ters çevirme yok!
-- Dev-C++'ın kendi yapılandırma dosyasını (`%APPDATA%\Dev-Cpp\devcpp.ini`) otomatik yedeğini (`devcpp.lumina.bak`) alarak **gerçek VS Code / Obsidian koyu temasına** çevirir ve istediğinizde orijinal temayı birebir geri yükler.
+- Dev-C++'ın kendi yapılandırma dosyasını (`%APPDATA%\Dev-Cpp\devcpp.ini`) otomatik yedeğini (`devcpp.lumina.bak`) alarak **gerçek VS Code / Obsidian koyu temasına** çevirir ve tek tıkla orijinal temayı geri yükler.
 - Dev-C++ açıkken ayarların ezilmesini önlemek için süreç kontrolü yapar ve açık eski Win32 pencerelerinin başlık çubuğunu Windows 11 karanlık temasına dönüştürür.
 
 ### 4. ⌨️ Sıfır-CPU Global Klavye Kısayolları (`RegisterHotKey`) & Fluent OSD
-- Arka plan döngüsü (polling) yerine doğrudan olay tabanlı Win32 `RegisterHotKey` mimarisi (**%0 CPU**).
+- Arka plan döngüsü (polling) yerine olay tabanlı Win32 `RegisterHotKey` mimarisi (**%0 CPU**).
 - **`Ctrl + Alt + Yukarı / Aşağı Ok`** ➔ Ekran parlaklığını %5 artırır / kısar.
 - **`Ctrl + Alt + Sağ / Sol Ok`** ➔ Sistem sesini %5 artırır / kısar.
 - **`Ctrl + Alt + B`** ➔ Film & Boost modunu açar / kapatır.
@@ -33,16 +34,13 @@
 - **`Ctrl + Alt + N`** ➔ Gece Işığını açar / kapatır.
 - Kısayol değiştirici tuşu Ayarlar sekmesinden `Ctrl+Alt`, `Ctrl+Shift` veya `Alt+Shift` olarak anında değiştirilebilir.
 
-### 5. 🛡️ Production Altyapısı
+### 5. 🛡️ Production Altyapısı & Otomatik CI/CD
 - **Tek Örnek (Single Instance) Koruması:** Win32 `Mutex` + `Event` ile ikinci kez açıldığında kopya oluşturmaz, mevcut Lumina panelini anında öne getirir.
-- **Dinamik Ses Cihazı Algılama:** Bluetooth veya USB kulaklık takıldığında varsayılan ses çıkışına otomatik geçiş yapar.
-- **Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruması:** GPU sürücüsü ekran parlaklığını sıfırladığında 4 saniye içinde seçili parlaklık ve gece ışığını otomatik geri yükler.
-- **Per-Monitor High-DPI Desteği:** %100, %125, %150 ve %200 Windows 11 ölçeklemelerinde net yazı ve kusursuz hizalama.
-- **Akıllı Başlangıç:** Elle açıldığında panel direkt açılır; Windows başlangıcında `--minimized` ile sessizce sistem tepsisinde başlar.
-- **Akıllı Pil Tasarrufu & Gece Zamanlayıcısı:** Laptop pil moduna geçince otomatik %50 parlaklık ve 20:00–08:00 otomatik gece modu (manuel değişiklikleri ezmez).
-- **Debounced Konfigürasyon & Bellek Kırpma (`EmptyWorkingSet`):** Slider sürüklerken gereksiz disk yazımı yapmaz; arka planda ~2–4 MB RAM tüketir.
+- **Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruyucu:** GPU sürücüsü ekran parlaklığını sıfırladığında 4 saniye içinde her monitörün kendi parlaklığını otomatik geri yükler.
+- **Per-Monitor High-DPI Desteği:** %100, %125, %150 ve %200 Windows 11 ölçeklemelerinde keskin yazı ve tam hizalama.
+- **Akıllı Başlangıç & Zamanlayıcı:** Elle açıldığında panel direkt açılır; Windows başlangıcında `--minimized` ile sessizce tepside başlar. Pil koruma modu ve manuel ayarları ezmeyen akıllı gece zamanlayıcısı (20:00–08:00).
 - **Profesyonel Kurulum & Kaldırıcı:** Eski çalışan sürümü otomatik kapatıp günceller, **Windows Ayarlar → Yüklü Uygulamalar** listesine kaydolur ve tek tıkla temiz kaldırma (`Uninstall.exe`) sunar.
-- **Çoklu Dil (TR / EN):** Arayüz ve sistem tepsisi menüsü anında Türkçe veya İngilizce'ye geçer.
+- **GitHub Actions Otomatik Build:** Her yeni sürüm etiketinde (`v*`) bulut üzerinde temiz derleme, `SHA256SUMS.txt` doğrulama kodu üretimi ve otomatik GitHub Release yayını.
 
 ---
 
@@ -52,6 +50,9 @@
 | :--- | :--- | :--- |
 | **Kurulum Sihirbazı (Önerilen)** | Masaüstü, Başlat Menüsü ve Windows Yüklü Uygulamalar entegrasyonlu kurulum & kaldırıcı paketi. | [`dist/Lumina_Setup.exe`](dist/Lumina_Setup.exe) |
 | **Taşınabilir Sürüm (Portable)** | Kurulum gerektirmeden doğrudan çalışan tek dosya `.exe`. | [`dist/Lumina.exe`](dist/Lumina.exe) |
+
+> [!NOTE]
+> **Windows SmartScreen Uyarısı Hakkında:** Lumina tamamen ücretsiz ve açık kaynaklı bir proje olduğu için ücretli EV kod imzalama sertifikasıyla imzalanmamıştır. İndirilen `.exe` dosyasını ilk kez açarken Windows Defender SmartScreen *"Windows bilgisayarınızı korudu"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğiyle devam edebilirsiniz. Dilerseniz kaynak kodu inceleyip aşağıda anlatıldığı gibi kendi bilgisayarınızda 3 komutla derleyebilir veya GitHub Releases'taki `SHA256SUMS.txt` ile dosya bütünlüğünü doğrulayabilirsiniz.
 
 ---
 

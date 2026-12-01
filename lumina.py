@@ -42,7 +42,7 @@ except Exception:
     HAS_AUDIO = False
 
 APP_NAME = "Lumina"
-APP_VERSION = "4.1.0"
+APP_VERSION = "5.0.0"
 APP_AUTHOR = "Kayra"
 GITHUB_REPO = "kayra/Lumina"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -60,6 +60,7 @@ STRINGS = {
         "p_boost": "Film & Boost",
         "p_dark_mode": "Dev-C++ Koyu",
         "brightness": "Ekran Parlaklığı",
+        "monitor_short": "M{idx}",
         "night_light": "Gece Işığı",
         "volume": "Sistem Sesi",
         "hotkey_hint": "{mod} + Oklar: Parlaklık/Ses • B: Boost • M: Sessiz • N: Gece",
@@ -107,6 +108,7 @@ STRINGS = {
         "p_boost": "Movie & Boost",
         "p_dark_mode": "Dev-C++ Dark",
         "brightness": "Screen Brightness",
+        "monitor_short": "M{idx}",
         "night_light": "Night Light",
         "volume": "Master Volume",
         "hotkey_hint": "{mod} + Arrows: Brightness/Vol • B: Boost • M: Mute • N: Night",
@@ -235,47 +237,26 @@ def get_monitor_devices():
         mi = MONITORINFOEXW()
         mi.cbSize = ctypes.sizeof(MONITORINFOEXW)
         if user32.GetMonitorInfoW(hMonitor, ctypes.byref(mi)):
-            devices.append(mi.szDevice)
+            # Ana monitör her zaman listenin başında olsun (MONITORINFOF_PRIMARY = 1)
+            if mi.dwFlags & 1:
+                devices.insert(0, mi.szDevice)
+            else:
+                devices.append(mi.szDevice)
         return True
     try:
         user32.EnumDisplayMonitors(0, 0, _MONITOR_ENUM_PROC(_cb), 0)
     except Exception:
         pass
-    return devices
+    return devices if devices else [r"\\.\DISPLAY1"]
 
-def _apply_ramp_to_all_monitors(ramp_struct):
-    """Gamma rampasını tüm bağlı monitörlere (multi-monitor) uygular."""
-    devices = get_monitor_devices()
-    applied = False
-    for dev in devices:
-        hdc = gdi32.CreateDCW("DISPLAY", dev, None, None)
-        if hdc:
-            try:
-                if gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(ramp_struct)):
-                    applied = True
-            finally:
-                gdi32.DeleteDC(hdc)
-    if not applied:
-        hdc = user32.GetDC(0)
-        if hdc:
-            try:
-                gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(ramp_struct))
-            finally:
-                user32.ReleaseDC(0, hdc)
-
-def restore_to_factory_defaults():
-    """Standart 1:1 lineer fabrika gamma rampasını tüm monitörlere uygular."""
-    for i in range(256):
-        val = min(65535, i * 257)
-        _reusable_ramp.Red[i] = val
-        _reusable_ramp.Green[i] = val
-        _reusable_ramp.Blue[i] = val
-    _apply_ramp_to_all_monitors(_reusable_ramp)
-
-def apply_gamma(brightness_percent, warm_tint_percent=0):
+def _build_gamma_ramp(brightness_percent, warm_tint_percent=0):
     if brightness_percent >= 100 and warm_tint_percent <= 0:
-        restore_to_factory_defaults()
-        return
+        for i in range(256):
+            val = min(65535, i * 257)
+            _reusable_ramp.Red[i] = val
+            _reusable_ramp.Green[i] = val
+            _reusable_ramp.Blue[i] = val
+        return _reusable_ramp
 
     b_factor = max(0.20, min(1.0, brightness_percent / 100.0))
     warm_factor = max(0.0, min(0.50, warm_tint_percent / 100.0))
@@ -289,13 +270,40 @@ def apply_gamma(brightness_percent, warm_tint_percent=0):
         _reusable_ramp.Red[i] = min(65535, int(base * red_factor))
         _reusable_ramp.Green[i] = min(65535, int(base * green_factor))
         _reusable_ramp.Blue[i] = min(65535, int(base * blue_factor))
+    return _reusable_ramp
 
-    _apply_ramp_to_all_monitors(_reusable_ramp)
+def apply_gamma_to_device(device_name, brightness_percent, warm_tint_percent=0):
+    """Belirli bir monitöre (örn. \\.\\DISPLAY2) bağımsız parlaklık & gece ışığı uygular."""
+    ramp = _build_gamma_ramp(brightness_percent, warm_tint_percent)
+    hdc = gdi32.CreateDCW("DISPLAY", device_name, None, None)
+    if hdc:
+        try:
+            if gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(ramp)):
+                return True
+        finally:
+            gdi32.DeleteDC(hdc)
 
-def check_gamma_drifted(brightness_percent, warm_tint_percent):
+    # Fallback: birincil DC
+    hdc_fb = user32.GetDC(0)
+    if hdc_fb:
+        try:
+            return bool(gdi32.SetDeviceGammaRamp(hdc_fb, ctypes.byref(ramp)))
+        finally:
+            user32.ReleaseDC(0, hdc_fb)
+    return False
+
+def apply_gamma(brightness_percent, warm_tint_percent=0):
+    """Aynı parlaklık ve gece ışığını bağlı tüm monitörlere uygular."""
+    for dev in get_monitor_devices():
+        apply_gamma_to_device(dev, brightness_percent, warm_tint_percent)
+
+def restore_to_factory_defaults():
+    """Standart 1:1 lineer fabrika gamma rampasını tüm monitörlere uygular."""
+    apply_gamma(100, 0)
+
+def check_device_gamma_drifted(device_name, brightness_percent, warm_tint_percent):
     """
-    Windows uyku, kilit ekranı (Win+L), UAC veya tam ekran oyun sonrası GPU sürücüsü
-    gamma tablosunu sıfırladıysa bunu algılar.
+    Belirli monitörün GPU gamma tablosu uyku/kilit ekranı/oyun sonrası sıfırlandıysa algılar.
     """
     if brightness_percent >= 100 and warm_tint_percent <= 0:
         return False
@@ -304,18 +312,17 @@ def check_gamma_drifted(brightness_percent, warm_tint_percent):
     expected_r = min(65535, int(128 * 257 * b_factor))
     expected_b = min(65535, int(128 * 257 * b_factor * (1.0 - warm_factor)))
 
-    hdc = user32.GetDC(0)
-    if not hdc:
-        return False
-    try:
-        if gdi32.GetDeviceGammaRamp(hdc, ctypes.byref(_check_ramp)):
-            dr = abs(int(_check_ramp.Red[128]) - expected_r)
-            db = abs(int(_check_ramp.Blue[128]) - expected_b)
-            return dr > 300 or db > 300
-    except Exception:
-        pass
-    finally:
-        user32.ReleaseDC(0, hdc)
+    hdc = gdi32.CreateDCW("DISPLAY", device_name, None, None)
+    if hdc:
+        try:
+            if gdi32.GetDeviceGammaRamp(hdc, ctypes.byref(_check_ramp)):
+                dr = abs(int(_check_ramp.Red[128]) - expected_r)
+                db = abs(int(_check_ramp.Blue[128]) - expected_b)
+                return dr > 300 or db > 300
+        except Exception:
+            pass
+        finally:
+            gdi32.DeleteDC(hdc)
     return False
 
 def trim_memory():
@@ -370,7 +377,7 @@ def apply_fluent_window_style(tk_window):
     """Windows 11 Donanımsal DWM Köşe Yuvarlama & Karanlık Tema Kenarlığı"""
     try:
         tk_window.update_idletasks()
-        hwnd = user32.GetAncestor(tk_window.winfo_id(), 3)  # GA_ROOT
+        hwnd = user32.GetAncestor(tk_window.winfo_id(), 3)
         if hwnd:
             c_round = ctypes.c_int(2)
             dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(c_round), 4)
@@ -395,12 +402,8 @@ def apply_dark_titlebars_to_legacy_windows():
         pass
 
 
-# --- Gerçek Dev-C++ Koyu Tema Yöneticisi (VS Code / Obsidian — Sahte İnvert Yok!) ---
+# --- Gerçek Dev-C++ Koyu Tema Yöneticisi (VS Code / Obsidian) ---
 class DevCppThemeManager:
-    """
-    Dev-C++'ın kendi ayar dosyasını (%APPDATA%\\Dev-Cpp\\devcpp.ini) güvenli yedeğini alarak
-    gerçek VS Code Dark+ / Obsidian koyu temasına çevirir veya orijinal haline geri yükler.
-    """
     DARK_SYNTAX = {
         "Assembler": "$00AADCDC, $001E1E1E, 0, 0, 0",
         "Character": "$007891CE, $001E1E1E, 0, 0, 0",
@@ -530,10 +533,6 @@ class DevCppThemeManager:
 
 # --- Audio Controller (Dinamik Cihaz Değişimi + Oturum Takviyesi) ---
 class AudioController:
-    """
-    Bluetooth kulaklık / USB hoparlör takıldığında veya varsayılan çıkış cihazı değiştiğinde
-    otomatik olarak yeni aktif ses cihazına geçer (1.2 sn TTL + anlık yenileme).
-    """
     CACHE_TTL = 1.2
 
     def __init__(self):
@@ -613,7 +612,6 @@ class AudioController:
         return False
 
     def boost_all_sessions(self):
-        """Windows Ses Karıştırıcısındaki tüm kısık/sessiz uygulama oturumlarını %100'e çıkarır."""
         if not HAS_AUDIO:
             return
         self.saved_session_volumes.clear()
@@ -633,7 +631,6 @@ class AudioController:
             pass
 
     def restore_sessions(self):
-        """Boost kapatıldığında uygulama bazlı ses seviyelerini eski haline döndürür."""
         if not HAS_AUDIO or not self.saved_session_volumes:
             return
         try:
@@ -699,14 +696,11 @@ class Windows11Bar(tk.Canvas):
         ratio = max(0.0, min(1.0, ratio))
         thumb_x = pad_x + int(ratio * track_w)
 
-        # 1. Açık gri boş ray
         self.create_line(pad_x, cy, pad_x + track_w, cy, fill=self.track_gray, width=track_h, capstyle='round')
 
-        # 2. Canlı Cyan dolu ray
         if thumb_x > pad_x:
             self.create_line(pad_x, cy, thumb_x, cy, fill=self.accent_color, width=track_h, capstyle='round')
 
-        # 3. Windows 11 Dairesel Tutamaç (DPI ölçekli)
         halo_r = int(round((10 if (self.is_hovered or self.is_dragging) else 9) * s))
         self.create_oval(thumb_x - halo_r, cy - halo_r, thumb_x + halo_r, cy + halo_r,
                          fill='#2e2e36', outline='#40404c' if (self.is_hovered or self.is_dragging) else '')
@@ -848,7 +842,7 @@ class FluentPill(tk.Frame):
             self.command()
 
 
-# --- Windows 11 Modern OSD (DPI & Work-Area Uyumlu) ---
+# --- Windows 11 Modern OSD ---
 class Windows11OSD:
     def __init__(self, master, dpi_scale=1.0):
         self.dpi_scale = dpi_scale
@@ -999,19 +993,25 @@ class Win32HotkeyManager:
         self._unregister_all()
 
 
-# --- Lumina v4.1 Production Ana Uygulama ---
+# --- Lumina v5.0 Production Ana Uygulama (Monitör Bazlı Bağımsız Parlaklık) ---
 class LuminaApp:
-    def __init__(self, root, wakeup_event=None, start_minimized=False):
+    def __init__(self, root, wakeup_event=None, start_minimized=False, override_monitors=None):
         self.root = root
         self.wakeup_event = wakeup_event
         self.dpi_scale = get_dpi_scale()
         self.is_visible = False
         self._last_hide_time = 0.0
         self._last_schedule_state = None
+        self._save_timer = None
+
+        # Çoklu monitör durumu (her monitör kendi parlaklık değerini bağımsız tutar)
+        self._override_monitors = override_monitors
+        self.monitor_devices = list(override_monitors) if override_monitors else get_monitor_devices()
         self.current_brightness = 100
+        self.monitor_brightness = {dev: 100 for dev in self.monitor_devices}
+        self.monitor_widgets = {}  # dev -> (slider, badge)
         self.warm_tint = 0
         self.active_tab = "display"
-        self._save_timer = None
 
         # Audio & Dev-C++ Theme Controllers
         self.audio = AudioController()
@@ -1052,11 +1052,9 @@ class LuminaApp:
             except Exception:
                 pass
 
-        # DPI ölçekli pencere boyutu (%100/%125/%150/%200 uyumlu)
-        self.width = int(round(344 * self.dpi_scale))
-        self.height = int(round(348 * self.dpi_scale))
-
         self.load_config()
+        self._sync_monitor_dict()
+        self._recalc_window_size()
         self.load_icons()
         self.setup_ui()
         self.setup_events()
@@ -1079,7 +1077,7 @@ class LuminaApp:
         if self.wakeup_event:
             threading.Thread(target=self._wakeup_listener_thread, daemon=True).start()
 
-        # Arka plan kontrolleri: uyku/oyun sonrası gamma koruması (4 sn) + batarya/zamanlayıcı (30 sn)
+        # Arka plan kontrolleri
         self.root.after(4000, self.gamma_watchdog)
         self.root.after(3000, self.background_checks)
         self.root.after(500, trim_memory)
@@ -1087,9 +1085,20 @@ class LuminaApp:
         if self.dark_titlebars_enabled:
             self.root.after(1000, apply_dark_titlebars_to_legacy_windows)
 
-        # Elle açıldıysa (--minimized yoksa) paneli hemen göster
         if not start_minimized:
             self.root.after(120, self.show_popup)
+
+    def _sync_monitor_dict(self):
+        for dev in self.monitor_devices:
+            if dev not in self.monitor_brightness:
+                self.monitor_brightness[dev] = self.current_brightness
+
+    def _recalc_window_size(self):
+        """Bağlı monitör sayısına göre pencere yüksekliğini otomatik hesaplar (0 ölü boşluk)."""
+        extra_monitors = max(0, len(self.monitor_devices) - 1)
+        base_h = 348 + (extra_monitors * 40)
+        self.width = int(round(344 * self.dpi_scale))
+        self.height = int(round(base_h * self.dpi_scale))
 
     def _wakeup_listener_thread(self):
         INFINITE = 0xFFFFFFFF
@@ -1120,6 +1129,13 @@ class LuminaApp:
                 with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                     cfg = json.load(f)
                     self.current_brightness = cfg.get('brightness', 100)
+                    saved_mons = cfg.get('monitor_brightness', {})
+                    if isinstance(saved_mons, dict):
+                        for k, v in saved_mons.items():
+                            try:
+                                self.monitor_brightness[k] = max(20, min(100, int(v)))
+                            except Exception:
+                                pass
                     self.warm_tint = cfg.get('warm_tint', 0)
                     self.lang = cfg.get('language', 'tr')
                     self.hotkey_mod = cfg.get('hotkey_modifier', 'ctrl_alt')
@@ -1131,7 +1147,6 @@ class LuminaApp:
             pass
 
     def schedule_save_config(self):
-        """Disk yazımlarını 400ms gecikmeyle birleştirir."""
         if self._save_timer:
             try:
                 self.root.after_cancel(self._save_timer)
@@ -1144,6 +1159,7 @@ class LuminaApp:
         try:
             cfg = {
                 'brightness': self.current_brightness,
+                'monitor_brightness': self.monitor_brightness,
                 'warm_tint': self.warm_tint,
                 'language': self.lang,
                 'hotkey_modifier': self.hotkey_mod,
@@ -1249,6 +1265,52 @@ class LuminaApp:
         )
         self.btn_q.pack(side='left')
 
+    def _rebuild_monitor_rows(self):
+        """
+        1 monitör bağlıysa tek temiz güneş barı, 2+ monitör bağlıysa her monitör için
+        bağımsız parlaklık barı (☀️1, ☀️2, ...) oluşturur.
+        """
+        for child in self.monitors_container.winfo_children():
+            child.destroy()
+        self.monitor_widgets.clear()
+
+        multi = len(self.monitor_devices) > 1
+        for idx, dev in enumerate(self.monitor_devices, start=1):
+            b_val = self.monitor_brightness.get(dev, self.current_brightness)
+            row = tk.Frame(
+                self.monitors_container, bg=self.c_row, padx=8, pady=4,
+                highlightthickness=1, highlightbackground=self.c_row_border
+            )
+            row.pack(fill='x', pady=2)
+
+            if multi:
+                lbl_txt = f"☀️{idx}"
+                lbl_w = 3
+            else:
+                lbl_txt = "☀️"
+                lbl_w = 2
+
+            tk.Label(
+                row, text=lbl_txt, font=("Segoe UI Emoji", 10 if not multi else 9),
+                fg='#fbbf24', bg=self.c_row, width=lbl_w
+            ).pack(side='left', padx=(0, 4))
+
+            slider = Windows11Bar(
+                row, min_val=20, max_val=100, initial=b_val,
+                accent_color=self.c_cyan, bg_color=self.c_row,
+                command=lambda val, d=dev: self.on_monitor_slider_change(d, val),
+                dpi_scale=self.dpi_scale
+            )
+            slider.pack(side='left', fill='x', expand=True)
+
+            badge = tk.Label(
+                row, text=f"%{b_val}", font=("Segoe UI Variable Text", 8, "bold"),
+                fg=self.c_cyan, bg=self.c_row, width=5, anchor='e'
+            )
+            badge.pack(side='right')
+
+            self.monitor_widgets[dev] = (slider, badge)
+
     def build_display_tab(self):
         self.frame_display = tk.Frame(self.content_frame, bg=self.c_bg)
 
@@ -1283,22 +1345,10 @@ class LuminaApp:
         )
         self.p_dark.pack(side='left', fill='x', expand=True, padx=(2, 0))
 
-        # --- 1. EKRAN PARLAKLIĞI BARI ---
-        row_b = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
-        row_b.pack(fill='x', pady=2)
-
-        self.icon_b_lbl = tk.Label(row_b, text="☀️", font=("Segoe UI Emoji", 10), fg='#fbbf24', bg=self.c_row, width=2)
-        self.icon_b_lbl.pack(side='left', padx=(0, 4))
-
-        self.slider_b = Windows11Bar(
-            row_b, min_val=20, max_val=100, initial=self.current_brightness,
-            accent_color=self.c_cyan, bg_color=self.c_row,
-            command=self.on_slider_change, dpi_scale=self.dpi_scale
-        )
-        self.slider_b.pack(side='left', fill='x', expand=True)
-
-        self.badge_b = tk.Label(row_b, text=f"%{self.current_brightness}", font=("Segoe UI Variable Text", 8, "bold"), fg=self.c_cyan, bg=self.c_row, width=5, anchor='e')
-        self.badge_b.pack(side='right')
+        # --- 1. MONİTÖR BAZLI PARLAKLIK BARLARI ---
+        self.monitors_container = tk.Frame(self.frame_display, bg=self.c_bg)
+        self.monitors_container.pack(fill='x')
+        self._rebuild_monitor_rows()
 
         # --- 2. SİSTEM SESİ BARI ---
         row_v = tk.Frame(self.frame_display, bg=self.c_row, padx=8, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
@@ -1347,7 +1397,6 @@ class LuminaApp:
     def build_settings_tab(self):
         self.frame_settings = tk.Frame(self.content_frame, bg=self.c_bg)
 
-        # 1. Otomasyon Grubu
         box_auto = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=5, highlightthickness=1, highlightbackground=self.c_row_border)
         box_auto.pack(fill='x', pady=(0, 4))
 
@@ -1387,7 +1436,6 @@ class LuminaApp:
         )
         self.chk_dark_win.pack(anchor='w')
 
-        # 2. Tercihler (Dil & Kısayollar)
         box_pref = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=5, highlightthickness=1, highlightbackground=self.c_row_border)
         box_pref.pack(fill='x', pady=2)
 
@@ -1441,7 +1489,6 @@ class LuminaApp:
         self.btn_m3.pack(side='right', fill='x', expand=True, padx=(1, 0))
         self.btn_m3.bind("<Button-1>", lambda e: self.change_hotkey_mod("alt_shift"))
 
-        # 3. Güncelleme
         box_up = tk.Frame(self.frame_settings, bg=self.c_row, padx=10, pady=4, highlightthickness=1, highlightbackground=self.c_row_border)
         box_up.pack(fill='x', pady=2)
 
@@ -1531,12 +1578,36 @@ class LuminaApp:
             return
         self.hide_popup()
 
-    def on_slider_change(self, val):
-        val = int(val)
-        self.current_brightness = val
-        self.badge_b.config(text=f"%{val}")
-        apply_gamma(self.current_brightness, self.warm_tint)
+    def on_monitor_slider_change(self, device_name, val):
+        """Tek bir monitörün parlaklığını diğer monitörleri etkilemeden günceller."""
+        val = max(20, min(100, int(val)))
+        self.monitor_brightness[device_name] = val
+        if device_name == self.monitor_devices[0]:
+            self.current_brightness = val
+        if device_name in self.monitor_widgets:
+            _, badge = self.monitor_widgets[device_name]
+            badge.config(text=f"%{val}")
+        apply_gamma_to_device(device_name, val, self.warm_tint)
         self.schedule_save_config()
+
+    def set_all_monitors_brightness(self, val):
+        """Tüm bağlı monitörleri eşzamanlı olarak belirli parlaklığa getirir."""
+        val = max(20, min(100, int(val)))
+        self.current_brightness = val
+        for dev in self.monitor_devices:
+            self.monitor_brightness[dev] = val
+            if dev in self.monitor_widgets:
+                slider, badge = self.monitor_widgets[dev]
+                slider.set(val)
+                badge.config(text=f"%{val}")
+            apply_gamma_to_device(dev, val, self.warm_tint)
+        self.schedule_save_config()
+
+    def apply_all_saved_gammas(self):
+        """Her monitöre kendi kayıtlı parlaklığını ve ortak gece ışığını uygular."""
+        for dev in self.monitor_devices:
+            b_val = self.monitor_brightness.get(dev, self.current_brightness)
+            apply_gamma_to_device(dev, b_val, self.warm_tint)
 
     def on_volume_change(self, val):
         val = int(val)
@@ -1549,11 +1620,10 @@ class LuminaApp:
         val = int(val)
         self.warm_tint = val
         self.badge_n.config(text=f"%{val}")
-        apply_gamma(self.current_brightness, self.warm_tint)
+        self.apply_all_saved_gammas()
         self.schedule_save_config()
 
     def sync_audio_ui(self, force_refresh=True):
-        """Sistem sesini (yeni kulaklık / Bluetooth cihazı dahil) canlı senkronize eder."""
         vol = self.audio.get_volume(force_refresh=force_refresh)
         muted = self.audio.is_muted(force_refresh=False)
         self.current_volume = vol
@@ -1580,7 +1650,6 @@ class LuminaApp:
             self.osd.show(self.t("osd_volume"), vol, icon="🔊", bar_color="#00e5ff")
 
     def toggle_devcpp_dark(self):
-        """Dev-C++ için gerçek VS Code / Obsidian koyu temasını uygular veya orijinaline döndürür."""
         if not self.devcpp_theme.exists():
             self.osd.show(self.t("devcpp_not_found"), 0, icon="⚠️", bar_color="#f59e0b")
             return
@@ -1609,10 +1678,11 @@ class LuminaApp:
             apply_dark_titlebars_to_legacy_windows()
 
     def set_preset(self, b_val, tint_val, vol_val=None, preset_name=None):
-        self.slider_b.set(b_val)
-        self.on_slider_change(b_val)
-        self.slider_n.set(tint_val)
-        self.on_tint_change(tint_val)
+        self.warm_tint = int(tint_val)
+        self.slider_n.set(self.warm_tint)
+        self.badge_n.config(text=f"%{self.warm_tint}")
+        self.set_all_monitors_brightness(b_val)
+
         if vol_val is not None:
             self.slider_v.set(vol_val)
             self.on_volume_change(vol_val)
@@ -1624,6 +1694,7 @@ class LuminaApp:
     def apply_boost_mode(self):
         if not self.boost_active:
             self._pre_boost_state = (
+                dict(self.monitor_brightness),
                 self.current_brightness,
                 self.warm_tint,
                 self.audio.get_volume(force_refresh=True),
@@ -1637,11 +1708,25 @@ class LuminaApp:
             self.boost_active = False
             self.audio.restore_sessions()
             if self._pre_boost_state:
-                prev_b, prev_t, prev_v, prev_m = self._pre_boost_state
-                self.set_preset(prev_b, prev_t, prev_v, None)
+                prev_mons, prev_b, prev_t, prev_v, prev_m = self._pre_boost_state
+                self.warm_tint = prev_t
+                self.slider_n.set(prev_t)
+                self.badge_n.config(text=f"%{prev_t}")
+                self.current_brightness = prev_b
+                for dev in self.monitor_devices:
+                    b_val = prev_mons.get(dev, prev_b)
+                    self.monitor_brightness[dev] = b_val
+                    if dev in self.monitor_widgets:
+                        sl, bd = self.monitor_widgets[dev]
+                        sl.set(b_val)
+                        bd.config(text=f"%{b_val}")
+                    apply_gamma_to_device(dev, b_val, self.warm_tint)
+                self.slider_v.set(prev_v)
+                self.on_volume_change(prev_v)
                 if prev_m and not self.audio.is_muted():
                     self.audio.toggle_mute()
                     self.sync_audio_ui(force_refresh=False)
+                self.p_boost.set_active(False)
                 self._pre_boost_state = None
             else:
                 self.p_boost.set_active(False)
@@ -1653,16 +1738,11 @@ class LuminaApp:
             self.audio.restore_sessions()
             self._pre_boost_state = None
 
-        self.current_brightness = 100
         self.warm_tint = 0
-
-        restore_to_factory_defaults()
-
-        self.slider_b.set(100)
-        self.badge_b.config(text="%100")
-
         self.slider_n.set(0)
         self.badge_n.config(text="%0")
+        self.set_all_monitors_brightness(100)
+        restore_to_factory_defaults()
 
         if self.audio.is_muted(force_refresh=True):
             self.audio.toggle_mute()
@@ -1732,8 +1812,7 @@ class LuminaApp:
             self.apply_hotkey_tint(new_tint)
 
     def apply_hotkey_brightness(self, val):
-        self.slider_b.set(val)
-        self.on_slider_change(val)
+        self.set_all_monitors_brightness(val)
         self.osd.show(self.t("osd_brightness"), val, icon="☀️", bar_color="#00e5ff")
 
     def apply_hotkey_volume(self, val):
@@ -1747,11 +1826,13 @@ class LuminaApp:
         txt = self.t("osd_night_on") if val > 0 else self.t("osd_night_off")
         self.osd.show(txt, val, icon="🌙", bar_color="#fbbf24")
 
-    # --- Uyku / Kilit Ekranı / Oyun Sonrası Gamma Koruyucu (4 sn) ---
+    # --- Uyku / Kilit Ekranı / Oyun Sonrası Monitör Bazlı Gamma Koruyucu (4 sn) ---
     def gamma_watchdog(self):
         try:
-            if check_gamma_drifted(self.current_brightness, self.warm_tint):
-                apply_gamma(self.current_brightness, self.warm_tint)
+            for dev in self.monitor_devices:
+                b_val = self.monitor_brightness.get(dev, self.current_brightness)
+                if check_device_gamma_drifted(dev, b_val, self.warm_tint):
+                    apply_gamma_to_device(dev, b_val, self.warm_tint)
         except Exception:
             pass
         self.root.after(4000, self.gamma_watchdog)
@@ -1763,8 +1844,7 @@ class LuminaApp:
                 ac_line, _ = get_battery_status()
                 if ac_line == 0 and self.last_battery_state == 1:
                     if self.current_brightness > 50:
-                        self.slider_b.set(50)
-                        self.on_slider_change(50)
+                        self.set_all_monitors_brightness(50)
                         self.osd.show(self.t("osd_battery"), 50, icon="🔋", bar_color="#fbbf24")
                 self.last_battery_state = ac_line
 
@@ -1774,22 +1854,34 @@ class LuminaApp:
                 if cur_state != self._last_schedule_state:
                     self._last_schedule_state = cur_state
                     if cur_state == "night":
-                        self.slider_b.set(40)
-                        self.on_slider_change(40)
+                        self.warm_tint = 25
                         self.slider_n.set(25)
-                        self.on_tint_change(25)
+                        self.badge_n.config(text="%25")
+                        self.set_all_monitors_brightness(40)
                     else:
-                        self.slider_b.set(100)
-                        self.on_slider_change(100)
+                        self.warm_tint = 0
                         self.slider_n.set(0)
-                        self.on_tint_change(0)
+                        self.badge_n.config(text="%0")
+                        self.set_all_monitors_brightness(100)
         except Exception:
             pass
 
         self.root.after(30000, self.background_checks)
 
+    def _check_monitor_hotplug(self):
+        """Yeni bir harici monitör takıldıysa veya çıkarıldıysa arayüzü anında günceller."""
+        if self._override_monitors is not None:
+            return
+        live_monitors = get_monitor_devices()
+        if live_monitors != self.monitor_devices:
+            self.monitor_devices = live_monitors
+            self._sync_monitor_dict()
+            self._recalc_window_size()
+            self._rebuild_monitor_rows()
+            self.apply_all_saved_gammas()
+
     def show_popup(self):
-        # Aktif ses cihazını (kulaklık/Bluetooth değiştiyse) ve Dev-C++ durumunu tazele
+        self._check_monitor_hotplug()
         self.sync_audio_ui(force_refresh=True)
         self.p_dark.set_active(self.devcpp_theme.is_dark_applied())
 
@@ -1821,7 +1913,6 @@ class LuminaApp:
         if self.is_visible:
             self.hide_popup()
         else:
-            # Tray ikonuna tıklandığında FocusOut + toggle yarışını engelle
             if (time.monotonic() - self._last_hide_time) < 0.25:
                 return
             self.show_popup()
@@ -1869,7 +1960,6 @@ class LuminaApp:
 
 
 def acquire_single_instance():
-    """Tek örnek kilidi. Lumina zaten açıksa mevcut pencereyi öne getirip False döndürür."""
     h_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
     if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         EVENT_MODIFY_STATE = 0x0002
@@ -1892,7 +1982,7 @@ def main():
     start_minimized = ("--minimized" in sys.argv)
     root = tk.Tk()
     app = LuminaApp(root, wakeup_event=h_event, start_minimized=start_minimized)
-    apply_gamma(app.current_brightness, app.warm_tint)
+    app.apply_all_saved_gammas()
     try:
         root.mainloop()
     finally:

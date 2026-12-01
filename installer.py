@@ -20,7 +20,7 @@ from tkinter import ttk, messagebox
 from PIL import Image, ImageTk
 
 APP_NAME = "Lumina"
-APP_VERSION = "4.1.0"
+APP_VERSION = "5.0.0"
 APP_PUBLISHER = "Kayra"
 REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumina"
